@@ -1,5 +1,4 @@
 import { type Actor, BusinessRuleViolation, canSeeContactDetails, isObjectId, NotFound, type PlayerProfile } from "@bb/domain";
-import { type ImageProcessor, type ImageUpload, processUpload } from "@/shared";
 import type { ProfileChanges, ProfileRepository } from "./ports";
 
 /** Email and phone are blanked unless the caller may see them (the person, admins, staff of their club). */
@@ -21,12 +20,10 @@ export interface ProfileInput {
   readonly birthday?: string | null;
   readonly sex?: string | null;
   readonly bio?: string | null;
-  readonly photo?: ImageUpload;
-  readonly banner?: ImageUpload;
 }
 
 export class UpdateMyProfile {
-  constructor(private readonly deps: { profiles: ProfileRepository; images: ImageProcessor }) {}
+  constructor(private readonly deps: { profiles: ProfileRepository }) {}
 
   async execute({ actor, input }: { actor: Actor; input: ProfileInput }): Promise<PlayerProfile> {
     const changes: { -readonly [K in keyof ProfileChanges]: ProfileChanges[K] } = {};
@@ -46,10 +43,6 @@ export class UpdateMyProfile {
       changes.bio = input.bio?.trim() || null;
     }
     if (Object.keys(changes).length > 0) await this.deps.profiles.update(actor.userId, changes);
-    for (const kind of ["photo", "banner"] as const) {
-      const upload = input[kind];
-      if (upload) await this.deps.profiles.setImage(actor.userId, kind, await processUpload(this.deps.images, upload, kind === "photo" ? "square" : "banner"));
-    }
     const profile = await this.deps.profiles.findPlayer(actor.userId);
     if (!profile) throw new NotFound("Profile not found.");
     return profile;

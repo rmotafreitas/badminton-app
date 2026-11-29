@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { IdSchema, ImageFileSchema, ImageUrlSchema, IsoDateTime, RoleSchema } from "./common";
+import { IdSchema, ImageUrlSchema, IsoDateTime, RoleSchema } from "./common";
 
 export const ClubSchema = z.object({
   id: IdSchema,
@@ -28,17 +28,14 @@ export const ClubDetailSchema = ClubSchema.extend({ members: z.array(ClubMemberS
 export type ClubDetail = z.infer<typeof ClubDetailSchema>;
 export const ClubListSchema = z.array(ClubSchema);
 
-/**
- * Club create/update are multipart (images). An empty file removes the image; a missing field leaves it alone.
- * `location: ""` clears it.
- */
-export const ClubFormSchema = z.object({
+/** `location: ""` clears it. The logo and banner have their own endpoints (`/clubs/:id/images/:field`). */
+export const ClubBodySchema = z.object({
   name: z.string().min(2).max(80).optional(),
   location: z.string().max(120).optional(),
-  picture: ImageFileSchema,
-  banner: ImageFileSchema,
 });
-export const CreateClubFormSchema = ClubFormSchema.extend({ name: z.string().min(2).max(80) });
+export const CreateClubBodySchema = ClubBodySchema.extend({ name: z.string().min(2).max(80) });
+
+export const ClubImageParamsSchema = z.object({ id: IdSchema, field: z.enum(["picture", "banner"]) });
 
 export const AssignClubBodySchema = z.object({ userId: IdSchema, clubId: IdSchema.nullable() });
 

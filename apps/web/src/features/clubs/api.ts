@@ -1,6 +1,6 @@
 import type { Club, ClubDetail, Role } from "@bb/contracts";
 import { type QueryClient, queryOptions } from "@tanstack/react-query";
-import { type Api, sendForm, setImageField, unwrap } from "@/app/api";
+import { type Api, applyImages, type ImageChoice, unwrap } from "@/app/api";
 import { staleTime } from "@/app/query-client";
 
 export const clubKeys = {
@@ -24,22 +24,14 @@ export const clubsQuery = (api: Api) =>
 export interface ClubFormValues {
   name?: string;
   location?: string;
-  /** `null` removes the image. */
-  picture?: File | null;
-  banner?: File | null;
 }
 
-const toForm = (values: ClubFormValues) => {
-  const form = new FormData();
-  if (values.name !== undefined) form.set("name", values.name);
-  if (values.location !== undefined) form.set("location", values.location);
-  setImageField(form, "picture", values.picture);
-  setImageField(form, "banner", values.banner);
-  return form;
-};
+export const createClub = async (api: Api, values: ClubFormValues & { name: string }) => unwrap(await api.clubs.post(values)) as Club;
+export const updateClub = async (api: Api, id: string, values: ClubFormValues) => unwrap(await api.clubs({ id }).patch(values)) as Club;
 
-export const createClub = (values: ClubFormValues & { name: string }) => sendForm<Club>("POST", "/api/clubs", toForm(values));
-export const updateClub = (id: string, values: ClubFormValues) => sendForm<Club>("PATCH", `/api/clubs/${id}`, toForm(values));
+/** After the club is saved: its logo (`picture`) and banner, each through its own endpoint. */
+export const saveClubImages = (id: string, images: { picture?: ImageChoice; banner?: ImageChoice }, onField?: (field: string | null) => void) =>
+  applyImages<Club>(`/api/clubs/${id}/images`, images, onField);
 export const deleteClub = async (api: Api, id: string) => unwrap(await api.clubs({ id }).delete());
 export const assignUser = async (api: Api, userId: string, clubId: string | null) =>
   unwrap(await api.clubs.assignments.post({ userId, clubId }));

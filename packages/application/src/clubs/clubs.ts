@@ -14,14 +14,12 @@ import {
   NotFound,
 } from "@bb/domain";
 import type { UserRepository } from "@/identity";
-import { type ImageProcessor, type ImageUpload, processUpload } from "@/shared";
+import type { ImageCleanup } from "@/media";
 import type { ClubRepository } from "./ports";
 
 export interface ClubInput {
   readonly name?: string;
   readonly location?: string | null;
-  readonly picture?: ImageUpload;
-  readonly banner?: ImageUpload;
 }
 
 const cleanName = (name: string) => {
@@ -30,17 +28,10 @@ const cleanName = (name: string) => {
   return trimmed;
 };
 
-async function applyImages(clubs: ClubRepository, images: ImageProcessor, id: string, input: ClubInput) {
-  for (const kind of ["picture", "banner"] as const) {
-    const upload = input[kind];
-    if (upload) await clubs.setImage(id, kind, await processUpload(images, upload, kind === "picture" ? "square" : "banner"));
-  }
-}
-
 interface Deps {
   readonly clubs: ClubRepository;
   readonly users: UserRepository;
-  readonly images: ImageProcessor;
+  readonly imageCleanup: ImageCleanup;
 }
 
 /** One club and its roster. Members and system admins only; anyone else gets NotFound. */
@@ -66,9 +57,7 @@ export class CreateClub {
   constructor(private readonly deps: Deps) {}
   async execute({ actor, input }: { actor: Actor; input: ClubInput & { name: string } }): Promise<Club> {
     if (!isSystemAdmin(actor)) throw new Forbidden();
-    const club = await this.deps.clubs.create({ name: cleanName(input.name), location: input.location?.trim() || null });
-    await applyImages(this.deps.clubs, this.deps.images, club.id, input);
-    return (await this.deps.clubs.findById(club.id)) ?? club;
+    return this.deps.clubs.create({ name: cleanName(input.name), location: input.location?.trim() || null });
   }
 }
 
@@ -83,7 +72,6 @@ export class UpdateClub {
       ...(input.name !== undefined && { name: cleanName(input.name) }),
       ...(input.location !== undefined && { location: input.location?.trim() || null }),
     });
-    await applyImages(this.deps.clubs, this.deps.images, clubId, input);
     const updated = await this.deps.clubs.findById(clubId);
     if (!updated) throw new NotFound("Club not found.");
     return updated;
@@ -92,15 +80,17 @@ export class UpdateClub {
 
 /** A club with recorded games can't be deleted (games need their club); its members are moved out first. */
 export class DeleteClub {
-  constructor(private readonly deps: Pick<Deps, "clubs" | "users">) {}
+  constructor(private readonly deps: Pick<Deps, "clubs" | "users" | "imageCleanup">) {}
   async execute({ actor, clubId }: { actor: Actor; clubId: string }): Promise<void> {
     if (!isSystemAdmin(actor)) throw new Forbidden();
     if (!isObjectId(clubId) || !(await this.deps.clubs.findById(clubId))) throw new NotFound("Club not found.");
     if ((await this.deps.clubs.countGames(clubId)) > 0) {
       throw new Conflict("This club has recorded games, so it can't be deleted.", "club_has_games");
     }
+    const images = await this.deps.imageCleanup.collect("club", clubId);
     await this.deps.users.clearClub(clubId);
     await this.deps.clubs.delete(clubId);
+    await this.deps.imageCleanup.discard(images, "club_deleted");
   }
 }
 

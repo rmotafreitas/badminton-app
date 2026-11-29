@@ -1,7 +1,11 @@
 import { Camera, ImagePlus, X } from "lucide-react";
 import { useEffect, useMemo, useRef } from "react";
+import { toast } from "sonner";
+import { useDictionary } from "@/shared/i18n";
+import { fmt } from "@/shared/i18n/ui";
 import { downscaleImage } from "@/shared/lib/downscale-image";
 import { cn } from "@/shared/lib/utils";
+import { Spinner } from "@/shared/ui/spinner";
 
 /** `undefined` = unchanged, a File = new, `null` = remove. */
 export type ImageChoice = File | null | undefined;
@@ -11,15 +15,21 @@ interface ImageSlot {
   current: string | null;
   value: ImageChoice;
   onChange: (value: ImageChoice) => void;
+  /** Uploading right now (after the record was saved). */
+  busy?: boolean;
 }
 
+/** The same formats the API accepts (it reads the real format from the bytes). */
 const ACCEPT = "image/png,image/jpeg,image/webp,image/gif,image/avif";
+/** The API's limit (under Vercel's 4.5 MB request cap). Bigger photos are shrunk first; what's still too big is refused here. */
+export const MAX_IMAGE_BYTES = 4 * 1024 * 1024;
 
 /**
  * What to show for one image slot, and a hidden file input to pick a new one. Big photos are shrunk in the browser
  * first (serverless request limits); the server then re-encodes and resizes every upload.
  */
 function useImageSlot({ label, current, value, onChange }: ImageSlot) {
+  const tooBig = useDictionary().ui.images.tooBig;
   const input = useRef<HTMLInputElement>(null);
   const preview = useMemo(() => (value ? URL.createObjectURL(value) : null), [value]);
   useEffect(() => () => void (preview && URL.revokeObjectURL(preview)), [preview]);
@@ -34,11 +44,34 @@ function useImageSlot({ label, current, value, onChange }: ImageSlot) {
       onChange={async (e) => {
         const file = e.target.files?.[0];
         e.target.value = "";
-        if (file) onChange(await downscaleImage(file));
+        if (!file) return;
+        const small = await downscaleImage(file);
+        if (small.size > MAX_IMAGE_BYTES) toast.error(tooBig);
+        else onChange(small);
       }}
     />
   );
   return { shown, pick: () => input.current?.click(), picker };
+}
+
+function BusyOverlay() {
+  return (
+    <span className="absolute inset-0 flex items-center justify-center bg-background/60">
+      <Spinner className="size-6" />
+    </span>
+  );
+}
+
+/** After a save: one toast per image the API refused, in the person's language when we know the reason. */
+export function useReportImageFailures() {
+  const t = useDictionary().ui.images;
+  return (failed: ReadonlyArray<{ field: string; error: Error }>, labelOf: (field: string) => string) => {
+    for (const { field, error } of failed) {
+      const code = (error as { code?: string }).code;
+      const reason = (code && t.reasons[code as keyof typeof t.reasons]) || error.message;
+      toast.error(fmt(t.failed, { image: labelOf(field), reason }));
+    }
+  };
 }
 
 function RemoveButton({ label, onClick, className }: { label: string; onClick: () => void; className?: string }) {
@@ -89,8 +122,9 @@ export function CoverAndPhotoField({
               <ImagePlus className="size-5" /> {cover.label}
             </div>
           )}
-          <button type="button" className="absolute inset-0" onClick={c.pick} aria-label={cover.label} />
-          {c.shown && <RemoveButton label={`${removeLabel}: ${cover.label}`} onClick={() => cover.onChange(null)} className="absolute top-2 right-2" />}
+          <button type="button" className="absolute inset-0" onClick={c.pick} aria-label={cover.label} disabled={cover.busy} />
+          {cover.busy && <BusyOverlay />}
+          {c.shown && !cover.busy && <RemoveButton label={`${removeLabel}: ${cover.label}`} onClick={() => cover.onChange(null)} className="absolute top-2 right-2" />}
         </div>
         <div className="absolute -bottom-10 left-4">
           <div className={cn("relative size-20 overflow-hidden bg-muted ring-4 ring-background", round)}>
@@ -101,7 +135,8 @@ export function CoverAndPhotoField({
                 {fallback || <ImagePlus className="size-6" />}
               </span>
             )}
-            <button type="button" className="absolute inset-0" onClick={p.pick} aria-label={photo.label} />
+            <button type="button" className="absolute inset-0" onClick={p.pick} aria-label={photo.label} disabled={photo.busy} />
+            {photo.busy && <BusyOverlay />}
           </div>
           <span
             aria-hidden="true"
@@ -109,7 +144,7 @@ export function CoverAndPhotoField({
           >
             <Camera className="size-3.5" />
           </span>
-          {p.shown && <RemoveButton label={`${removeLabel}: ${photo.label}`} onClick={() => photo.onChange(null)} className="absolute -top-2 -right-9 size-7" />}
+          {p.shown && !photo.busy && <RemoveButton label={`${removeLabel}: ${photo.label}`} onClick={() => photo.onChange(null)} className="absolute -top-2 -right-9 size-7" />}
         </div>
       </div>
       {c.picker}

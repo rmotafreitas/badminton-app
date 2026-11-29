@@ -1,5 +1,4 @@
 import { z } from "zod";
-import { ImageFileSchema } from "./common";
 
 /** The generic Data screens: table definitions the caller may open, pages of rows, and writes. */
 
@@ -137,13 +136,7 @@ export const DataOptionSchema = z.object({ id: z.string(), label: z.string() });
 export type DataOption = z.infer<typeof DataOptionSchema>;
 export const DataOptionListSchema = z.array(DataOptionSchema);
 
-/**
- * Create / update are multipart: `values` is a JSON object of the fields to set (`null` clears one), and each image
- * field is a file part named after the field (an empty file removes the image).
- */
-export const DataWriteFormSchema = z
-  .object({
-    // Elysia already parses a JSON-looking multipart part, so it may arrive as an object.
-    values: z.union([z.string().max(100_000), z.record(z.string(), z.unknown())]).default("{}"),
-  })
-  .catchall(ImageFileSchema);
+/** Create / update: the fields to set (`null` clears one). Image fields go through `/:table/:id/images/:field`. */
+export const DataWriteBodySchema = z.object({ values: z.record(z.string(), z.unknown()).default({}) });
+
+export const DataImageParamsSchema = DataRecordParamsSchema.extend({ field: z.string().max(40) });

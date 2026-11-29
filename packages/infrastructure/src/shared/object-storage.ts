@@ -43,6 +43,23 @@ export class S3ObjectStorage implements ObjectStorage {
     return this.presign("GET", key, expiresSeconds);
   }
 
+  async put(key: string, bytes: Uint8Array, contentType: string): Promise<void> {
+    // Keys are never reused (a new random key per image), so the object can be cached forever.
+    const res = await this.client.fetch(this.url(key), {
+      method: "PUT",
+      body: bytes,
+      headers: { "content-type": contentType, "cache-control": "private, max-age=31536000, immutable" },
+    });
+    if (!res.ok) throw new Error(`Storage put failed: ${res.status}`);
+  }
+
+  async get(key: string): Promise<Uint8Array | null> {
+    const res = await this.client.fetch(this.url(key), { method: "GET" });
+    if (res.status === 404) return null;
+    if (!res.ok) throw new Error(`Storage get failed: ${res.status}`);
+    return new Uint8Array(await res.arrayBuffer());
+  }
+
   async delete(key: string): Promise<void> {
     const res = await this.client.fetch(this.url(key), { method: "DELETE" });
     if (!res.ok && res.status !== 404) throw new Error(`Storage delete failed: ${res.status}`);
@@ -54,5 +71,7 @@ export const unconfiguredStorage: ObjectStorage = {
   configured: false,
   presignPut: () => Promise.reject(new Error("Object storage is not configured (S3_* variables).")),
   presignGet: () => Promise.reject(new Error("Object storage is not configured (S3_* variables).")),
+  put: () => Promise.reject(new Error("Object storage is not configured (S3_* variables).")),
+  get: () => Promise.reject(new Error("Object storage is not configured (S3_* variables).")),
   delete: async () => {},
 };

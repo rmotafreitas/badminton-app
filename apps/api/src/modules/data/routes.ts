@@ -1,4 +1,3 @@
-import type { ImageUpload } from "@bb/application";
 import { BadRequest } from "@bb/domain";
 import {
   DataExportQuerySchema,
@@ -10,17 +9,19 @@ import {
   DataRecordSchema,
   DataRelatedListSchema,
   DataTableListSchema,
+  DataImageParamsSchema,
   DataTableParamsSchema,
-  DataWriteFormSchema,
+  DataWriteBodySchema,
   ErrorResponseSchema,
+  ImageUploadSchema,
 } from "@bb/contracts";
 import { Elysia } from "elysia";
 import { z } from "zod";
-import { type Authentication, toUpload } from "@/http";
+import { type Authentication, uploadBytes } from "@/http";
 import type { ApiDeps } from "@/modules/deps";
 import { presentDataPage, presentDataRecord, presentDataTable } from "./presenters";
 
-const errors = { 400: ErrorResponseSchema, 401: ErrorResponseSchema, 403: ErrorResponseSchema, 404: ErrorResponseSchema, 409: ErrorResponseSchema, 422: ErrorResponseSchema };
+const errors = { 400: ErrorResponseSchema, 401: ErrorResponseSchema, 403: ErrorResponseSchema, 404: ErrorResponseSchema, 409: ErrorResponseSchema, 422: ErrorResponseSchema, 429: ErrorResponseSchema };
 
 function parseJson(raw: string | undefined, what: string): Record<string, unknown> {
   if (!raw) return {};
@@ -44,16 +45,6 @@ const listInput = (query: z.infer<typeof DataListQuerySchema>) => ({
   view: query.view,
   of: query.of ? { table: query.of.slice(0, query.of.indexOf(":")), id: query.of.slice(query.of.indexOf(":") + 1) } : undefined,
 });
-
-async function writeInput(form: z.infer<typeof DataWriteFormSchema>) {
-  const { values, ...files } = form;
-  const uploads: Record<string, ImageUpload> = {};
-  for (const [key, file] of Object.entries(files)) {
-    const upload = await toUpload(file as File | undefined);
-    if (upload) uploads[key] = upload;
-  }
-  return { values: typeof values === "string" ? parseJson(values, "values") : values, uploads };
-}
 
 /**
  * The generic Data screens: `/api/data` lists the tables the caller may open; each table has list, export pages, get,
@@ -98,14 +89,25 @@ export function dataRoutes(auth: Authentication, deps: ApiDeps) {
     })
     .post(
       "/:table",
-      async ({ actor, params, body }) => presentDataRecord(await data.create({ actor, table: params.table, ...(await writeInput(body)) })),
-      { auth: true, params: DataTableParamsSchema, body: DataWriteFormSchema, response: { 200: DataRecordSchema, ...errors } },
+      async ({ actor, params, body }) => presentDataRecord(await data.create({ actor, table: params.table, values: body.values })),
+      { auth: true, params: DataTableParamsSchema, body: DataWriteBodySchema, response: { 200: DataRecordSchema, ...errors } },
     )
     .patch(
       "/:table/:id",
       async ({ actor, params, body }) =>
-        presentDataRecord(await data.update({ actor, table: params.table, id: params.id, ...(await writeInput(body)) })),
-      { auth: true, params: DataRecordParamsSchema, body: DataWriteFormSchema, response: { 200: DataRecordSchema, ...errors } },
+        presentDataRecord(await data.update({ actor, table: params.table, id: params.id, values: body.values })),
+      { auth: true, params: DataRecordParamsSchema, body: DataWriteBodySchema, response: { 200: DataRecordSchema, ...errors } },
+    )
+    .put(
+      "/:table/:id/images/:field",
+      async ({ actor, params, body }) =>
+        presentDataRecord(await data.setImage({ actor, table: params.table, id: params.id, field: params.field, bytes: await uploadBytes(body.file) })),
+      { auth: true, params: DataImageParamsSchema, body: ImageUploadSchema, response: { 200: DataRecordSchema, ...errors } },
+    )
+    .delete(
+      "/:table/:id/images/:field",
+      async ({ actor, params }) => presentDataRecord(await data.setImage({ actor, table: params.table, id: params.id, field: params.field, bytes: null })),
+      { auth: true, params: DataImageParamsSchema, response: { 200: DataRecordSchema, ...errors } },
     )
     .delete(
       "/:table/:id",

@@ -45,9 +45,10 @@ model Profile {
     name      String
     birthday  DateTime?
     sex       String?
+    /// An image is a `data:` URL (stored inline) or an `images/…` key in the bucket; see IMAGE_FIELDS.
     photo     String?
     banner    String?
-    /// Content hash of `photo` / `banner`: part of the image URL so browsers cache it forever.
+    /// Random per image write: part of the image URL so browsers cache it forever (older rows: a content hash).
     photoVersion  String?
     bannerVersion String?
     bio       String?
@@ -63,7 +64,7 @@ model Club {
     location       String?
     profilePicture String?
     banner         String?
-    /// Content hash of `profilePicture` / `banner` (see Profile.photoVersion).
+    /// Version of `profilePicture` / `banner` (see Profile.photoVersion). Images: a data URL or a bucket key.
     pictureVersion String?
     bannerVersion  String?
     /// The club's registration form text (season, fee, declaration, footer). Null = the default form.
@@ -148,6 +149,16 @@ model AuthSession {
 }
 
 /// Fixed-window rate-limit counter (sign-in sends and attempts).
+/// Bucket objects that couldn't be deleted (or were written but never recorded). The daily cron retries them.
+model OrphanedObject {
+    id        String   @id @default(auto()) @map("_id") @db.ObjectId
+    key       String   @unique
+    reason    String
+    createdAt DateTime @default(now())
+
+    @@index([createdAt])
+}
+
 model RateLimitBucket {
     id          String   @id @default(auto()) @map("_id") @db.ObjectId
     key         String

@@ -36,19 +36,15 @@ export interface ObjectStorage {
   readonly configured: boolean;
   presignPut(key: string, contentType: string, expiresSeconds: number): Promise<string>;
   presignGet(key: string, expiresSeconds: number): Promise<string>;
+  /** Server-side write (small objects: processed images). */
+  put(key: string, bytes: Uint8Array, contentType: string): Promise<void>;
+  /** Null when there is no such object. */
+  get(key: string): Promise<Uint8Array | null>;
+  /** Deleting a missing object is fine. */
   delete(key: string): Promise<void>;
 }
 
-export interface ProcessedImage {
-  /** `data:image/webp;base64,...` — how images are stored today. */
-  readonly dataUrl: string;
-  /** Short content hash: part of the image URL, so the browser can cache it forever. */
-  readonly version: string;
-}
-
+/** Re-encodes uploads. Refuses (BusinessRuleViolation) unreadable files, other formats and huge pixel counts. */
 export interface ImageProcessor {
-  toWebp(bytes: Uint8Array, options: { maxWidth: number; maxHeight: number; quality: number }): Promise<ProcessedImage>;
+  toWebp(bytes: Uint8Array, options: { maxWidth: number; maxHeight: number; quality: number }): Promise<Uint8Array>;
 }
-
-/** An uploaded file: present with bytes, or an explicit "remove" (empty upload). */
-export type ImageUpload = { readonly kind: "set"; readonly bytes: Uint8Array } | { readonly kind: "remove" };

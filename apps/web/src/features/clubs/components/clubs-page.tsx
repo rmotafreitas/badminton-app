@@ -4,7 +4,7 @@ import { Building2, MapPin, Pencil, Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { useAppContext } from "@/app/context";
-import { CoverAndPhotoField } from "@/shared/components/image-field";
+import { CoverAndPhotoField, type ImageChoice, useReportImageFailures } from "@/shared/components/image-field";
 import { initials } from "@/shared/components/player-avatar";
 import { Page, PageHeader } from "@/shared/components/page-header";
 import { PlayerAvatar } from "@/shared/components/player-avatar";
@@ -28,31 +28,42 @@ import { Field, FieldLabel } from "@/shared/ui/field";
 import { Input } from "@/shared/ui/input";
 import { Skeleton } from "@/shared/ui/skeleton";
 import { Spinner } from "@/shared/ui/spinner";
-import { clubsQuery, createClub, deleteClub, invalidateClubs, updateClub } from "@/features/clubs/api";
+import { clubsQuery, createClub, deleteClub, invalidateClubs, saveClubImages, updateClub } from "@/features/clubs/api";
 
 export function ClubDialog({ club, open, onOpenChange }: { club?: Club; open: boolean; onOpenChange: (open: boolean) => void }) {
   const dict = useDictionary().ui;
-  const { queryClient } = useAppContext();
+  const { api, queryClient } = useAppContext();
   const [name, setName] = useState(club?.name ?? "");
   const [location, setLocation] = useState(club?.location ?? "");
-  const [picture, setPicture] = useState<File | null | undefined>();
-  const [banner, setBanner] = useState<File | null | undefined>();
+  const [picture, setPicture] = useState<ImageChoice>();
+  const [banner, setBanner] = useState<ImageChoice>();
+  const [uploading, setUploading] = useState<string | null>(null);
+  /** The club as last saved: once a new club exists, saving again (after a refused image) updates it. */
+  const [saved, setSaved] = useState(club);
+  const reportImageFailures = useReportImageFailures();
   const save = useMutation({
-    mutationFn: () => {
-      const values = { name: name.trim(), location: location.trim(), picture, banner };
-      return club ? updateClub(club.id, values) : createClub(values);
+    // The club first, then each changed image: a refused logo never makes the save look failed.
+    mutationFn: async () => {
+      const values = { name: name.trim(), location: location.trim() };
+      const record = saved ? await updateClub(api, saved.id, values) : await createClub(api, values);
+      const images = await saveClubImages(record.id, { picture, banner }, setUploading);
+      return { club: images.latest ?? record, failed: images.failed };
     },
-    onSuccess: async () => {
+    onSuccess: ({ club: record, failed }) => {
+      setSaved(record);
       toast.success(dict.clubs.saved);
       void invalidateClubs(queryClient);
-      onOpenChange(false);
+      setPicture(undefined);
+      setBanner(undefined);
+      if (failed.length) reportImageFailures(failed, (field) => (field === "picture" ? dict.clubs.picture : dict.clubs.banner));
+      else onOpenChange(false);
     },
   });
   return (
     <ResponsiveSheet
       open={open}
       onOpenChange={onOpenChange}
-      title={club ? dict.clubs.editTitle : dict.clubs.createTitle}
+      title={saved ? dict.clubs.editTitle : dict.clubs.createTitle}
       footer={
         <Button type="submit" form="club-form" className="h-12 w-full text-base" disabled={save.isPending}>
           {save.isPending && <Spinner />} {dict.common.save}
@@ -68,8 +79,8 @@ export function ClubDialog({ club, open, onOpenChange }: { club?: Club; open: bo
         }}
       >
         <CoverAndPhotoField
-          cover={{ label: dict.clubs.banner, current: club?.bannerUrl ?? null, value: banner, onChange: setBanner }}
-          photo={{ label: dict.clubs.picture, current: club?.pictureUrl ?? null, value: picture, onChange: setPicture }}
+          cover={{ label: dict.clubs.banner, current: saved?.bannerUrl ?? null, value: banner, onChange: setBanner, busy: uploading === "banner" }}
+          photo={{ label: dict.clubs.picture, current: saved?.pictureUrl ?? null, value: picture, onChange: setPicture, busy: uploading === "picture" }}
           removeLabel={dict.clubs.remove}
           photoShape="rounded"
           fallback={name.trim() ? initials(name) : undefined}

@@ -5,9 +5,5 @@ export const profileImageUrl = (userId: string, kind: "photo" | "banner", versio
 export const clubImageUrl = (clubId: string, kind: "picture" | "banner", version: string | null): string | null =>
   version ? `/api/media/clubs/${clubId}/${kind}/${version}` : null;
 
-/** Multipart file → the use cases' upload type: an empty file means "remove". */
-export async function toUpload(file: File | undefined) {
-  if (!file) return undefined;
-  if (file.size === 0) return { kind: "remove" as const };
-  return { kind: "set" as const, bytes: new Uint8Array(await file.arrayBuffer()) };
-}
+/** The `file` part of an image upload, as bytes. The declared type is ignored: the format is read from the bytes. */
+export const uploadBytes = async (file: File): Promise<Uint8Array> => new Uint8Array(await file.arrayBuffer());

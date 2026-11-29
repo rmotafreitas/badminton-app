@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { ApiError, createApi, isClientError, isUnavailable, NetworkError, unwrap } from "./api";
+import { ApiError, applyImages, createApi, isClientError, isUnavailable, NetworkError, unwrap } from "./api";
 import { retryPolicy } from "./query-client";
 
 describe("unwrap", () => {
@@ -85,5 +85,51 @@ describe("createApi", () => {
       new Response(JSON.stringify({ user: null, at: "2026-11-06T10:00:00.000Z" }), { headers: { "content-type": "application/json" } });
     const { data } = await createApi(fetcher, "https://app.test").auth.session.get();
     expect(typeof (data as unknown as { at: unknown }).at).toBe("string");
+  });
+});
+
+describe("applyImages (after a record is saved)", () => {
+  const reply = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
+
+  it("sends each changed image on its own (PUT a file, DELETE a removal), skips unchanged ones, keeps going after a refusal", async () => {
+    const calls: { url: string; method: string; file?: unknown; type?: string | null }[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string, init: RequestInit) => {
+        const file = init.body instanceof FormData ? init.body.get("file") : undefined;
+        calls.push({ url, method: init.method!, file, type: new Headers(init.headers).get("content-type") });
+        if (url.endsWith("/photo")) return reply(422, { code: "image_unsupported", message: "Use a JPEG…", requestId: "r" });
+        return reply(200, { id: "me", step: calls.length });
+      }),
+    );
+    const photo = new File(["x"], "a.svg");
+    const result = await applyImages<{ step: number }>("/api/profiles/me/images", { photo, banner: null, other: undefined });
+    expect(calls.map((c) => [c.method, c.url])).toEqual([
+      ["PUT", "/api/profiles/me/images/photo"],
+      ["DELETE", "/api/profiles/me/images/banner"],
+    ]);
+    expect(calls[0]!.file).toBeInstanceOf(File);
+    // The CSRF guard wants a JSON content type on a body-less DELETE.
+    expect(calls[1]!.type).toBe("application/json");
+    expect(result.latest).toEqual({ id: "me", step: 2 });
+    expect(result.failed).toHaveLength(1);
+    expect(result.failed[0]).toMatchObject({ field: "photo", error: { code: "image_unsupported" } });
+    vi.unstubAllGlobals();
+  });
+
+  it("reports which field is uploading, then none", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => reply(200, {})));
+    const seen: (string | null)[] = [];
+    await applyImages("/api/clubs/1/images", { picture: new File(["x"], "a.png"), banner: undefined }, (f) => seen.push(f));
+    expect(seen).toEqual(["picture", null]);
+    vi.unstubAllGlobals();
+  });
+
+  it("nothing changed: no request at all", async () => {
+    const fetch = vi.fn();
+    vi.stubGlobal("fetch", fetch);
+    expect(await applyImages("/api/clubs/1/images", { picture: undefined })).toEqual({ latest: undefined, failed: [] });
+    expect(fetch).not.toHaveBeenCalled();
+    vi.unstubAllGlobals();
   });
 });

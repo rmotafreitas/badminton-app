@@ -3,7 +3,8 @@ import type { AddClubMember, CreateClub, DeleteClub, RemoveClubMember, UpdateClu
 import type { DeleteGame, UpdateGame } from "@/games";
 import type { CreateAccount, DeleteAccount, SessionRepository, UpdateAccount } from "@/identity";
 import type { ModerateRallySession } from "@/rally";
-import type { Clock, ImageUpload } from "@/shared";
+import type { ImageTarget, RemoveImage, SetImage } from "@/media";
+import type { Clock } from "@/shared";
 import type { RemoveTrainingReview } from "@/training";
 import type { GameSetValue, RecordCondition, RecordRow, RecordStore, RecordValue } from "./ports";
 import {
@@ -21,7 +22,6 @@ import {
 import { parseValues } from "./values";
 
 type Values = Record<string, RecordValue>;
-type Uploads = Readonly<Record<string, ImageUpload>>;
 
 interface WriteContext {
   readonly actor: Actor;
@@ -30,8 +30,8 @@ interface WriteContext {
 
 /** How a table's rows are created, changed and deleted: always through the use case that owns the rules. */
 interface TableHandler {
-  create?(ctx: WriteContext, values: Values, uploads: Uploads): Promise<string>;
-  update?(ctx: WriteContext, id: string, values: Values, uploads: Uploads): Promise<void>;
+  create?(ctx: WriteContext, values: Values): Promise<string>;
+  update?(ctx: WriteContext, id: string, values: Values): Promise<void>;
   delete?(ctx: WriteContext, id: string): Promise<void>;
 }
 
@@ -52,16 +52,16 @@ export interface DataDeps {
   readonly updateClubMember: UpdateClubMember;
   readonly updateGame: UpdateGame;
   readonly deleteGame: DeleteGame;
+  readonly setImage: SetImage;
+  readonly removeImage: RemoveImage;
 }
 
 const str = (v: RecordValue | undefined) => (v === undefined ? undefined : ((v as string | null) ?? null));
 
 function handlers(deps: DataDeps): Partial<Record<TableKey, TableHandler>> {
-  const clubInput = (values: Values, uploads: Uploads) => ({
+  const clubInput = (values: Values) => ({
     ...(values.name !== undefined && { name: values.name as string }),
     ...(values.location !== undefined && { location: str(values.location) }),
-    picture: uploads.picture,
-    banner: uploads.banner,
   });
   const accountInput = (values: Values) => ({
     name: values.name === undefined ? undefined : ((values.name as string | null) ?? ""),
@@ -73,10 +73,9 @@ function handlers(deps: DataDeps): Partial<Record<TableKey, TableHandler>> {
   });
   return {
     clubs: {
-      create: async ({ actor }, values, uploads) =>
-        (await deps.createClub.execute({ actor, input: { ...clubInput(values, uploads), name: values.name as string } })).id,
-      update: async ({ actor }, id, values, uploads) => {
-        await deps.updateClub.execute({ actor, clubId: id, input: clubInput(values, uploads) });
+      create: async ({ actor }, values) => (await deps.createClub.execute({ actor, input: { ...clubInput(values), name: values.name as string } })).id,
+      update: async ({ actor }, id, values) => {
+        await deps.updateClub.execute({ actor, clubId: id, input: clubInput(values) });
       },
       delete: ({ actor }, id) => deps.deleteClub.execute({ actor, clubId: id }),
     },
@@ -431,24 +430,37 @@ export class DataTables {
     return out;
   }
 
-  async create({ actor, table, values, uploads = {} }: { actor: Actor; table: string; values: Record<string, unknown>; uploads?: Uploads }) {
+  async create({ actor, table, values }: { actor: Actor; table: string; values: Record<string, unknown> }) {
     const { def, access } = resolve(actor, table);
     const handler = this.handlers[def.key];
     const fields = editableFields(def, access, "create");
     if (!handler?.create || fields.length === 0) throw new Forbidden();
-    checkUploads(fields, uploads);
-    const id = await handler.create({ actor, access }, parseValues(fields, values, "create"), uploads);
+    const id = await handler.create({ actor, access }, parseValues(fields, values, "create"));
     return this.get({ actor, table, id });
   }
 
-  async update({ actor, table, id, values, uploads = {} }: { actor: Actor; table: string; id: string; values: Record<string, unknown>; uploads?: Uploads }) {
+  async update({ actor, table, id, values }: { actor: Actor; table: string; id: string; values: Record<string, unknown> }) {
     const { def, access } = resolve(actor, table);
     await this.get({ actor, table, id }); // existence + scope
     const handler = this.handlers[def.key];
     const fields = editableFields(def, access, "edit");
     if (!handler?.update || fields.length === 0) throw new Forbidden();
-    checkUploads(fields, uploads);
-    await handler.update({ actor, access }, id, parseValues(fields, values, "edit"), uploads);
+    await handler.update({ actor, access }, id, parseValues(fields, values, "edit"));
+    return this.get({ actor, table, id });
+  }
+
+  /**
+   * `PUT|DELETE /api/data/:table/:id/images/:field`: an image field the caller may edit, stored through the media use
+   * cases (which check the owner's own rules again). `bytes` null removes it.
+   */
+  async setImage({ actor, table, id, field, bytes }: { actor: Actor; table: string; id: string; field: string; bytes: Uint8Array | null }) {
+    const { def, access } = resolve(actor, table);
+    await this.get({ actor, table, id });
+    const image = editableFields(def, access, "edit").find((f) => f.key === field && f.type === "image")?.image;
+    if (!image) throw new BadRequest(`You can't upload "${field}" here.`, "field_not_editable");
+    const target = { owner: image.owner, id, field: image.kind } as ImageTarget;
+    if (bytes) await this.deps.setImage.execute({ actor, target, bytes });
+    else await this.deps.removeImage.execute({ actor, target });
     return this.get({ actor, table, id });
   }
 
@@ -466,11 +478,5 @@ export class DataTables {
     const page = await this.list({ actor, table, q, sort: def.titleField, dir: "asc", pageSize: 20 });
     const labels = await this.labels(actor, def.key, page.rows.map((r) => r.id));
     return page.rows.map((r) => ({ id: r.id, label: labels.get(r.id) ?? r.id }));
-  }
-}
-
-function checkUploads(fields: readonly FieldDef[], uploads: Uploads) {
-  for (const key of Object.keys(uploads)) {
-    if (!fields.some((f) => f.key === key && f.type === "image")) throw new BadRequest(`You can't upload "${key}" here.`, "field_not_editable");
   }
 }

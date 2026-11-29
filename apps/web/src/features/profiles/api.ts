@@ -1,6 +1,6 @@
 import type { Profile } from "@bb/contracts";
 import { type QueryClient, queryOptions } from "@tanstack/react-query";
-import { type Api, sendForm, setImageField, unwrap } from "@/app/api";
+import { type Api, applyImages, type ImageChoice, unwrap } from "@/app/api";
 import { staleTime } from "@/app/query-client";
 
 export const profileKeys = {
@@ -21,18 +21,13 @@ export interface ProfileFormValues {
   birthday?: string;
   sex?: string;
   bio?: string;
-  /** `null` removes the image. */
-  photo?: File | null;
-  banner?: File | null;
 }
 
-export function updateMyProfile(values: ProfileFormValues) {
-  const form = new FormData();
-  for (const key of ["name", "birthday", "sex", "bio"] as const) if (values[key] !== undefined) form.set(key, values[key] ?? "");
-  setImageField(form, "photo", values.photo);
-  setImageField(form, "banner", values.banner);
-  return sendForm<Profile>("PATCH", "/api/profiles/me", form);
-}
+export const updateMyProfile = async (api: Api, values: ProfileFormValues) => unwrap(await api.profiles.me.patch(values)) as Profile;
+
+/** After the profile is saved: the photo and banner, each through its own endpoint. */
+export const saveMyProfileImages = (images: { photo?: ImageChoice; banner?: ImageChoice }, onField?: (field: string | null) => void) =>
+  applyImages<Profile>("/api/profiles/me/images", images, onField);
 
 /** A name or photo appears in the header (session), rosters and every game card. */
 export const invalidateAfterProfile = (queryClient: QueryClient, profile: Profile) => {

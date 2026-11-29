@@ -23,6 +23,7 @@
     "db:seed": "bun --env-file=.env scripts/seed.ts",
     "db:recompute-elo": "bun --env-file=.env scripts/recompute-elo.ts",
     "db:backfill-images": "bun --env-file=.env scripts/backfill-image-versions.ts",
+    "images:move": "bun --env-file=.env scripts/move-images.ts",
     "typecheck": "tsc -b && tsc -p tests && tsc -p scripts && tsc -p e2e",
     "test": "bun run test:unit && bun run test:web",
     "test:unit": "bun test",

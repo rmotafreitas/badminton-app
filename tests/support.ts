@@ -1,5 +1,6 @@
 import { buildApp } from "@bb/api/src/app";
 import { createModules } from "@bb/bootstrap";
+import type { ImageFieldTable } from "@bb/application";
 import type { SignInProvider } from "@bb/config";
 import type { User } from "@bb/domain";
 import { fakeInfrastructure } from "@bb/testing";
@@ -12,7 +13,13 @@ export const APP_ORIGIN = "https://app.badminton.test";
  * client carrying that user's session cookie (and the app's Origin, as a browser on our page would send).
  */
 export function testApi(
-  options: { registrationOpen?: boolean; storageConfigured?: boolean; cronSecret?: string; signInProviders?: readonly SignInProvider[] } = {},
+  options: {
+    registrationOpen?: boolean;
+    storageConfigured?: boolean;
+    cronSecret?: string;
+    signInProviders?: readonly SignInProvider[];
+    imageFields?: ImageFieldTable;
+  } = {},
 ) {
   const fake = fakeInfrastructure({ storageConfigured: options.storageConfigured });
   const { infra, store } = fake;
@@ -20,6 +27,7 @@ export function testApi(
     appOrigin: APP_ORIGIN,
     registrationOpen: options.registrationOpen ?? true,
     signInProviders: options.signInProviders,
+    imageFields: options.imageFields,
   });
   const app = buildApp({ ...modules, clock: infra.clock, log: infra.logger, appOrigin: APP_ORIGIN, cronSecret: options.cronSecret });
 
