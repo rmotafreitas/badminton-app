@@ -1,15 +1,17 @@
 import type {
-  ClubImageKind,
   ClubRepository,
   GameChanges,
   GameRepository,
+  ImageFieldsOf,
+  ImageOwner,
   ImageProcessor,
+  ImageSlotRepository,
   NewGame,
   NewRallySession,
   ObjectStorage,
+  OrphanedObjectRepository,
   PlayerDirectory,
   ProfileChanges,
-  ProfileImageKind,
   ProfileRepository,
   RallySessionPatch,
   RallySessionRepository,
@@ -29,6 +31,7 @@ import { fakeRecords } from "./fake-records";
 import { fakeMemberDetails, fakeRegistrationForms, fakeRegistrations, fakeRegistrationTables } from "./fake-registrations";
 import {
   type AuthProvider,
+  BusinessRuleViolation,
   type Club,
   DEFAULT_RATING,
   type Game,
@@ -77,6 +80,12 @@ export class FakeStore {
   sent: { channel: "link" | "email-code" | "sms"; to: string; secret: string }[] = [];
   storageObjects = new Set<string>();
   deletedObjects: string[] = [];
+  /** Bytes written with `ObjectStorage.put`, by key. */
+  objects = new Map<string, Uint8Array>();
+  /** Makes every storage delete (or every slot write) fail, to exercise the orphan ledger. */
+  failDeletes = false;
+  failSlotWrites = false;
+  orphans = new Map<string, { reason: string; at: Date }>();
   /** Registration details, club form settings and registrations. */
   registration = fakeRegistrationTables();
   /** Readiness probe answer (tests flip it to simulate a database outage). */
@@ -304,13 +313,6 @@ export function fakeClubs(store: FakeStore): ClubRepository {
     delete: async (id) => {
       store.clubs.delete(id);
     },
-    setImage: async (id, kind: ClubImageKind, image) => {
-      const c = store.clubs.get(id)!;
-      store.clubs.set(id, kind === "picture"
-        ? { ...c, picture: image?.dataUrl ?? null, pictureVersion: image?.version ?? null }
-        : { ...c, banner: image?.dataUrl ?? null, bannerVersion: image?.version ?? null });
-    },
-    getImage: async (id, kind) => (kind === "picture" ? store.clubs.get(id)?.picture : store.clubs.get(id)?.banner) ?? null,
     countGames: async (id) => [...store.games.values()].filter((g) => g.clubId === id).length,
   };
 }
@@ -384,13 +386,6 @@ export function fakeProfiles(store: FakeStore): ProfileRepository {
     update: async (userId, changes: ProfileChanges) => {
       store.profiles.set(userId, { ...store.profiles.get(userId)!, ...changes, updatedAt: store.clock.now() });
     },
-    setImage: async (userId, kind: ProfileImageKind, image) => {
-      const p = store.profiles.get(userId)!;
-      store.profiles.set(userId, kind === "photo"
-        ? { ...p, photo: image?.dataUrl ?? null, photoVersion: image?.version ?? null }
-        : { ...p, banner: image?.dataUrl ?? null, bannerVersion: image?.version ?? null });
-    },
-    getImage: async (userId, kind) => (kind === "photo" ? store.profiles.get(userId)?.photo : store.profiles.get(userId)?.banner) ?? null,
   };
 }
 
@@ -475,18 +470,86 @@ export function fakeStorage(store: FakeStore, configured = true): ObjectStorage 
     configured,
     presignPut: async (key) => `https://storage.test/${key}?put`,
     presignGet: async (key) => `https://storage.test/${key}?get`,
+    put: async (key, bytes) => {
+      store.objects.set(key, bytes);
+    },
+    get: async (key) => store.objects.get(key) ?? null,
     delete: async (key) => {
+      if (store.failDeletes) throw new Error("storage is down");
+      store.objects.delete(key);
       store.deletedObjects.push(key);
     },
   };
 }
 
-/** Pretends to re-encode: keeps the bytes, versions them by length + first byte. */
+/**
+ * Pretends to re-encode: keeps the bytes. Bytes starting with "BAD" are unreadable, "GIF8"/"<svg" an unsupported format,
+ * "BOMB" too many pixels — the same refusals (and codes) as the real processor.
+ */
 export const fakeImages: ImageProcessor = {
   async toWebp(bytes) {
-    return { dataUrl: `data:image/webp;base64,${Buffer.from(bytes).toString("base64")}`, version: `v${bytes.length}x${bytes[0] ?? 0}`.padEnd(8, "0") };
+    const head = new TextDecoder().decode(bytes.subarray(0, 4));
+    if (head.startsWith("BAD")) throw new BusinessRuleViolation("That file isn't an image we can read.", "invalid_image");
+    if (head === "<svg") throw new BusinessRuleViolation("Use a JPEG, PNG, WebP, AVIF or GIF image.", "image_unsupported");
+    if (head === "BOMB") throw new BusinessRuleViolation("That image has too many pixels. Use a smaller one.", "image_too_large");
+    return bytes;
   },
 };
+
+/** Image columns of the in-memory profiles and clubs (`picture` is the club's `profilePicture`). */
+export function fakeImageSlots(store: FakeStore): ImageSlotRepository {
+  type Row = Record<string, unknown>;
+  const rowOf = (owner: ImageOwner, id: string): Row | undefined => (owner === "profile" ? store.profiles.get(id) : store.clubs.get(id)) as Row | undefined;
+  const save = (owner: ImageOwner, id: string, row: Row) =>
+    owner === "profile" ? store.profiles.set(id, row as never) : store.clubs.set(id, row as never);
+  const read = (row: Row, field: string) => {
+    const value = row[field] as string | null;
+    return value ? { value, version: (row[`${field}Version`] as string | null) ?? null } : null;
+  };
+  return {
+    get: async (owner, id, field) => {
+      const row = rowOf(owner, id);
+      return row ? read(row, field) : undefined;
+    },
+    replace: async (owner, id, field, expected, next) => {
+      if (store.failSlotWrites) throw new Error("database is down");
+      const row = rowOf(owner, id);
+      if (!row) return false;
+      const now = read(row, field);
+      const same = !expected ? !now : !!now && (expected.version ? now.version === expected.version : now.value === expected.value);
+      if (!same) return false;
+      save(owner, id, { ...row, [field]: next?.value ?? null, [`${field}Version`]: next?.version ?? null });
+      return true;
+    },
+    page: async <O extends ImageOwner>(owner: O, field: ImageFieldsOf[O], afterId: string | null, limit: number) => {
+      const ids = [...(owner === "profile" ? store.profiles.keys() : store.clubs.keys())].sort();
+      return ids
+        .filter((id) => !afterId || id > afterId)
+        .flatMap((id) => {
+          const image = read(rowOf(owner, id)!, field);
+          return image ? [{ id, image }] : [];
+        })
+        .slice(0, limit);
+    },
+    values: async (owner, id) => {
+      const row = rowOf(owner, id);
+      const fields = owner === "profile" ? ["photo", "banner"] : ["picture", "banner"];
+      return row ? fields.flatMap((f) => (row[f] ? [row[f] as string] : [])) : [];
+    },
+  };
+}
+
+export function fakeOrphans(store: FakeStore): OrphanedObjectRepository {
+  return {
+    record: async (key, reason) => {
+      store.orphans.set(key, { reason, at: store.clock.now() });
+    },
+    oldest: async (limit) => [...store.orphans].sort((a, b) => a[1].at.getTime() - b[1].at.getTime()).slice(0, limit).map(([key]) => key),
+    remove: async (key) => {
+      store.orphans.delete(key);
+    },
+  };
+}
 
 export const silentLogger = { info() {}, warn() {}, error() {} };
 
@@ -511,6 +574,8 @@ export function fakeInfrastructure(options: { storageConfigured?: boolean } = {}
     messenger: fakeMessenger(store),
     images: fakeImages,
     storage: fakeStorage(store, options.storageConfigured ?? true),
+    imageSlots: fakeImageSlots(store),
+    orphans: fakeOrphans(store),
     users: fakeUsers(store),
     sessions: fakeSessions(store),
     challenges: fakeChallenges(store),

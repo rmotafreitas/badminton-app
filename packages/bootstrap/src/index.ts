@@ -42,6 +42,17 @@ import {
   GetClub,
   GetGame,
   GetImage,
+  IMAGE_FIELDS,
+  ImageCleanup,
+  type ImageFieldTable,
+  type ImageSlotRepository,
+  ImageStore,
+  MoveImages,
+  type OrphanedObjectRepository,
+  RemoveImage,
+  SetImage,
+  SweepOrphanedObjects,
+  assertImageStorage,
   GetMyTrainingReview,
   GetProfile,
   GetRallySession,
@@ -107,6 +118,8 @@ import {
   PrismaClubRepository,
   PrismaGameRepository,
   PrismaPlayerDirectory,
+  PrismaImageSlotRepository,
+  PrismaOrphanedObjectRepository,
   PrismaProfileRepository,
   PrismaMemberDetailsRepository,
   PrismaRecordStore,
@@ -134,6 +147,8 @@ export interface Infrastructure {
   readonly messenger: SignInMessenger;
   readonly images: ImageProcessor;
   readonly storage: ObjectStorage;
+  readonly imageSlots: ImageSlotRepository;
+  readonly orphans: OrphanedObjectRepository;
   readonly users: UserRepository;
   readonly sessions: SessionRepository;
   readonly challenges: SignInChallengeRepository;
@@ -156,6 +171,8 @@ export interface AppSettings {
   readonly registrationOpen: boolean;
   /** Undefined: every sign-in method. */
   readonly signInProviders?: readonly SignInProvider[];
+  /** Where each image field is stored. Default: `IMAGE_FIELDS`; tests swap backends. */
+  readonly imageFields?: ImageFieldTable;
 }
 
 export function createInfrastructure(config: Config, overrides: InfrastructureOverrides = {}): Infrastructure {
@@ -175,6 +192,8 @@ export function createInfrastructure(config: Config, overrides: InfrastructureOv
     ),
     images: sharpImageProcessor,
     storage: config.s3 ? new S3ObjectStorage(config.s3) : unconfiguredStorage,
+    imageSlots: new PrismaImageSlotRepository(db),
+    orphans: new PrismaOrphanedObjectRepository(db),
     users: new PrismaUserRepository(db),
     sessions: new PrismaSessionRepository(db),
     challenges: new PrismaChallengeRepository(db),
@@ -227,8 +246,29 @@ export function createIdentityModule(infra: Infrastructure, settings: AppSetting
   };
 }
 
-export function createClubsModule(infra: Infrastructure) {
-  const deps = { clubs: infra.clubs, users: infra.users, images: infra.images, profiles: infra.profiles };
+/**
+ * Images of every field, in whichever backend the field table says. Refuses to build when a field needs the bucket
+ * and none is configured, so the API fails at start instead of on the first upload.
+ */
+export function createMediaModule(infra: Infrastructure, settings: Pick<AppSettings, "imageFields"> = {}) {
+  const fields = settings.imageFields ?? IMAGE_FIELDS;
+  assertImageStorage(fields, infra.storage.configured);
+  const store = new ImageStore({ storage: infra.storage, orphans: infra.orphans, logger: infra.logger });
+  const deps = { slots: infra.imageSlots, store, images: infra.images, limiter: infra.limiter, fields };
+  return {
+    setImage: new SetImage(deps),
+    removeImage: new RemoveImage(deps),
+    getImage: new GetImage(deps),
+    imageCleanup: new ImageCleanup(deps),
+    sweepOrphanedObjects: new SweepOrphanedObjects({ orphans: infra.orphans, storage: infra.storage }),
+    moveImages: new MoveImages({ ...deps, storage: infra.storage }),
+  };
+}
+
+type MediaModule = ReturnType<typeof createMediaModule>;
+
+export function createClubsModule(infra: Infrastructure, media: Pick<MediaModule, "imageCleanup">) {
+  const deps = { clubs: infra.clubs, users: infra.users, profiles: infra.profiles, imageCleanup: media.imageCleanup };
   return {
     getClub: new GetClub(deps),
     listClubs: new ListClubs(deps),
@@ -247,7 +287,7 @@ export function createClubsModule(infra: Infrastructure) {
 export function createDataModule(
   infra: Infrastructure,
   modules: Pick<
-    ReturnType<typeof createClubsModule> & ReturnType<typeof createGamesModule>,
+    ReturnType<typeof createClubsModule> & ReturnType<typeof createGamesModule> & MediaModule,
     | "createClub"
     | "updateClub"
     | "deleteClub"
@@ -256,6 +296,9 @@ export function createDataModule(
     | "updateClubMember"
     | "updateGame"
     | "deleteGame"
+    | "setImage"
+    | "removeImage"
+    | "imageCleanup"
   >,
 ) {
   const accountDeps = {
@@ -266,6 +309,7 @@ export function createDataModule(
     rally: infra.rally,
     registrations: infra.registrations,
     storage: infra.storage,
+    imageCleanup: modules.imageCleanup,
   };
   const accounts = {
     createAccount: new CreateAccount(accountDeps),
@@ -303,8 +347,7 @@ export function createGamesModule(infra: Infrastructure) {
 export function createProfilesModule(infra: Infrastructure) {
   return {
     getProfile: new GetProfile({ profiles: infra.profiles }),
-    updateMyProfile: new UpdateMyProfile({ profiles: infra.profiles, images: infra.images }),
-    getImage: new GetImage({ profiles: infra.profiles, clubs: infra.clubs }),
+    updateMyProfile: new UpdateMyProfile({ profiles: infra.profiles }),
   };
 }
 
@@ -372,13 +415,15 @@ export function createRegistrationsModule(infra: Infrastructure) {
 
 /** Everything the API needs, as one object (`ApiDeps` in apps/api mirrors it). */
 export function createModules(infra: Infrastructure, settings: AppSettings) {
-  const clubs = createClubsModule(infra);
+  const media = createMediaModule(infra, settings);
+  const clubs = createClubsModule(infra, media);
   const games = createGamesModule(infra);
   return {
     ...createIdentityModule(infra, settings),
+    ...media,
     ...clubs,
     ...games,
-    ...createDataModule(infra, { ...clubs, ...games }),
+    ...createDataModule(infra, { ...clubs, ...games, ...media }),
     ...createProfilesModule(infra),
     ...createTrainingModule(infra),
     ...createRallyModule(infra),

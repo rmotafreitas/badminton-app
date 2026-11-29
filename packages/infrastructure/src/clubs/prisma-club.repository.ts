@@ -1,4 +1,4 @@
-import type { ClubImageKind, ClubRepository, ProcessedImage } from "@bb/application";
+import type { ClubRepository } from "@bb/application";
 import { type Club, type ClubWithMembers, DEFAULT_RATING, isObjectId, type Role } from "@bb/domain";
 import type { Prisma } from "@prisma/client";
 import type { Database } from "@/shared/database";
@@ -25,11 +25,6 @@ const toClub = (row: ClubRow): Club => ({
   createdAt: row.createdAt,
   updatedAt: row.updatedAt,
 });
-
-const IMAGE_FIELDS = {
-  picture: { data: "profilePicture", version: "pictureVersion" },
-  banner: { data: "banner", version: "bannerVersion" },
-} as const;
 
 export class PrismaClubRepository implements ClubRepository {
   constructor(private readonly db: Database) {}
@@ -90,19 +85,6 @@ export class PrismaClubRepository implements ClubRepository {
 
   async delete(id: string): Promise<void> {
     await this.db.club.delete({ where: { id } });
-  }
-
-  async setImage(id: string, kind: ClubImageKind, image: ProcessedImage | null): Promise<void> {
-    const fields = IMAGE_FIELDS[kind];
-    await this.db.club.update({
-      where: { id },
-      data: { [fields.data]: image?.dataUrl ?? null, [fields.version]: image?.version ?? null },
-    });
-  }
-
-  async getImage(id: string, kind: ClubImageKind): Promise<string | null> {
-    const row = await this.db.club.findUnique({ where: { id }, select: { profilePicture: true, banner: true } });
-    return (kind === "picture" ? row?.profilePicture : row?.banner) ?? null;
   }
 
   countGames(id: string): Promise<number> {

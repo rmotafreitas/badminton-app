@@ -1,11 +1,6 @@
-import type { ProcessedImage, ProfileChanges, ProfileImageKind, ProfileRepository } from "@bb/application";
+import type { ProfileChanges, ProfileRepository } from "@bb/application";
 import { DEFAULT_RATING, isObjectId, type PlayerProfile, type Role } from "@bb/domain";
 import type { Database } from "@/shared/database";
-
-const IMAGE_FIELDS = {
-  photo: { data: "photo", version: "photoVersion" },
-  banner: { data: "banner", version: "bannerVersion" },
-} as const;
 
 export class PrismaProfileRepository implements ProfileRepository {
   constructor(private readonly db: Database) {}
@@ -50,18 +45,5 @@ export class PrismaProfileRepository implements ProfileRepository {
 
   async update(userId: string, changes: ProfileChanges): Promise<void> {
     await this.db.profile.update({ where: { userId }, data: changes });
-  }
-
-  async setImage(userId: string, kind: ProfileImageKind, image: ProcessedImage | null): Promise<void> {
-    const fields = IMAGE_FIELDS[kind];
-    await this.db.profile.update({
-      where: { userId },
-      data: { [fields.data]: image?.dataUrl ?? null, [fields.version]: image?.version ?? null },
-    });
-  }
-
-  async getImage(userId: string, kind: ProfileImageKind): Promise<string | null> {
-    const row = await this.db.profile.findUnique({ where: { userId }, select: { photo: true, banner: true } });
-    return (kind === "photo" ? row?.photo : row?.banner) ?? null;
   }
 }
