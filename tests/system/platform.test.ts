@@ -25,7 +25,7 @@ describe("every protected route refuses anonymous callers", () => {
 
   for (const route of routes) {
     it(`${route.method} ${route.path}`, async () => {
-      const path = route.path.replace(/:date/g, "2026-11-01").replace(/:version/g, "abcdef12").replace(/:kind/g, route.path.includes("/clubs/") ? "picture" : "photo").replace(/:\w+/g, ID);
+      const path = route.path.replace(/:date/g, "2026-11-01").replace(/:version/g, "abcdef12").replace(/:(kind|field)/g, route.path.includes("/clubs/") ? "picture" : "photo").replace(/:\w+/g, ID);
       const res = await api.request(path, {
         method: route.method,
         headers: { "content-type": "application/json" },

@@ -1,5 +1,7 @@
 import { beforeAll, describe, expect, it } from "bun:test";
 import {
+  PrismaImageSlotRepository,
+  PrismaOrphanedObjectRepository,
   MongoRateLimiter,
   PrismaChallengeRepository,
   PrismaClubRepository,
@@ -96,15 +98,16 @@ describe("MongoRateLimiter", () => {
 });
 
 describe("clubs, games, players", () => {
-  it("never loads image data with a club, serves it on request, and versions it", async () => {
+  it("never loads image data with a club; the image slot serves and versions it", async () => {
     const clubs = new PrismaClubRepository(db);
+    const slots = new PrismaImageSlotRepository(db);
     const club = await clubs.create({ name: "CFBG", location: null });
-    await clubs.setImage(club.id, "picture", { dataUrl: "data:image/webp;base64,AAAA", version: "v1abcdef" });
+    expect(await slots.replace("club", club.id, "picture", null, { value: "data:image/webp;base64,AAAA", version: "v1abcdef" })).toBe(true);
     const detail = await clubs.findWithMembers(club.id);
     expect(detail).toMatchObject({ pictureVersion: "v1abcdef", members: [] });
     expect(JSON.stringify(detail)).not.toContain("AAAA");
-    expect(await clubs.getImage(club.id, "picture")).toBe("data:image/webp;base64,AAAA");
-    await clubs.setImage(club.id, "picture", null);
+    expect(await slots.get("club", club.id, "picture")).toEqual({ value: "data:image/webp;base64,AAAA", version: "v1abcdef" });
+    expect(await slots.replace("club", club.id, "picture", { value: "data:image/webp;base64,AAAA", version: "v1abcdef" }, null)).toBe(true);
     expect((await clubs.findById(club.id))?.pictureVersion).toBeNull();
   });
 
@@ -133,7 +136,7 @@ describe("profiles and training", () => {
     const user = await new PrismaUserRepository(db).create({ email: "p@test.pt", name: "Pat", provider: "password", providerId: "p" });
     const profiles = new PrismaProfileRepository(db);
     await profiles.update(user.id, { bio: "Lefty", birthday: new Date("1990-01-02") });
-    await profiles.setImage(user.id, "photo", { dataUrl: "data:image/webp;base64,BBBB", version: "ph123456" });
+    await new PrismaImageSlotRepository(db).replace("profile", user.id, "photo", null, { value: "data:image/webp;base64,BBBB", version: "ph123456" });
     const player = await profiles.findPlayer(user.id);
     expect(player).toMatchObject({ name: "Pat", bio: "Lefty", email: "p@test.pt", photoVersion: "ph123456", eloSingles: 200 });
     expect(JSON.stringify(player)).not.toContain("BBBB");
@@ -148,5 +151,55 @@ describe("profiles and training", () => {
     expect(again.effort).toBe(8);
     expect((await reviews.listByUser(user.id, {})).map((r) => r.date)).toEqual(["2026-11-05", "2026-11-01"]);
     expect(await reviews.listByUser(user.id, { from: "2026-11-02", to: "2026-11-05" })).toHaveLength(1);
+  });
+});
+
+describe("image slots and the orphan ledger", () => {
+  it("replace is a compare-and-set on the version: a stale writer loses, an unset slot counts as empty", async () => {
+    const slots = new PrismaImageSlotRepository(db);
+    const user = await new PrismaUserRepository(db).create({ name: "Cas", provider: "password", providerId: "cas" });
+    const a = { value: "images/profiles/photo/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa.webp", version: "a".repeat(32) };
+    const b = { value: "images/profiles/photo/bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb.webp", version: "b".repeat(32) };
+    expect(await slots.get("profile", user.id, "photo")).toBeNull();
+    expect(await slots.replace("profile", user.id, "photo", null, a)).toBe(true);
+    // A second writer that also read "empty" loses.
+    expect(await slots.replace("profile", user.id, "photo", null, b)).toBe(false);
+    expect(await slots.replace("profile", user.id, "photo", a, b)).toBe(true);
+    expect(await slots.replace("profile", user.id, "photo", a, null)).toBe(false);
+    expect(await slots.get("profile", user.id, "photo")).toEqual(b);
+    expect(await slots.values("profile", user.id)).toEqual([b.value]);
+    expect(await slots.get("profile", "0".repeat(24), "photo")).toBeUndefined();
+  });
+
+  it("a legacy image without a version is compared by value", async () => {
+    const slots = new PrismaImageSlotRepository(db);
+    const user = await new PrismaUserRepository(db).create({ name: "Old", provider: "password", providerId: "old" });
+    await db.profile.update({ where: { userId: user.id }, data: { photo: "data:image/png;base64,OLD" } });
+    const legacy = { value: "data:image/png;base64,OLD", version: null };
+    expect(await slots.get("profile", user.id, "photo")).toEqual(legacy);
+    expect(await slots.replace("profile", user.id, "photo", { value: "data:x", version: null }, null)).toBe(false);
+    expect(await slots.replace("profile", user.id, "photo", legacy, { value: "data:image/webp;base64,NEW", version: "n".repeat(32) })).toBe(true);
+  });
+
+  it("pages the filled slots of a field by id", async () => {
+    const slots = new PrismaImageSlotRepository(db);
+    const clubs = new PrismaClubRepository(db);
+    const made = await Promise.all(["P1", "P2", "P3"].map((name) => clubs.create({ name, location: null })));
+    for (const club of made.slice(0, 2)) await slots.replace("club", club.id, "banner", null, { value: `data:${club.name}`, version: club.id });
+    const ids = made.slice(0, 2).map((c) => c.id).sort();
+    const first = await slots.page("club", "banner", null, 1);
+    const rest = await slots.page("club", "banner", first[0]!.id, 10);
+    expect([...first, ...rest].map((r) => r.id).filter((id) => ids.includes(id))).toEqual(ids);
+    expect([...first, ...rest].some((r) => r.id === made[2]!.id)).toBe(false);
+  });
+
+  it("records orphans once per key, oldest first", async () => {
+    const orphans = new PrismaOrphanedObjectRepository(db);
+    await orphans.record("images/x/1.webp", "replaced");
+    await orphans.record("images/x/2.webp", "replaced");
+    await orphans.record("images/x/1.webp", "write_failed");
+    expect(await orphans.oldest(10)).toEqual(["images/x/1.webp", "images/x/2.webp"]);
+    await orphans.remove("images/x/1.webp");
+    expect(await orphans.oldest(10)).toEqual(["images/x/2.webp"]);
   });
 });

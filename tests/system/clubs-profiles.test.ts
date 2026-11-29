@@ -1,14 +1,12 @@
 import { describe, expect, it } from "bun:test";
 import { APP_ORIGIN, testApi } from "../support";
 
-const form = (fields: Record<string, string | Blob>) => {
-  const data = new FormData();
-  for (const [k, v] of Object.entries(fields)) data.append(k, v);
-  return data;
+/** An image upload: multipart with one `file` part. */
+const upload = (api: ReturnType<typeof testApi>, cookie: string, path: string, bytes: Uint8Array) => {
+  const body = new FormData();
+  body.set("file", new Blob([Buffer.from(bytes)]));
+  return api.request(path, { method: "PUT", headers: { cookie, origin: APP_ORIGIN }, body });
 };
-
-const multipart = (api: ReturnType<typeof testApi>, cookie: string, method: string, path: string, body: FormData) =>
-  api.request(path, { method, headers: { cookie, origin: APP_ORIGIN }, body });
 
 describe("clubs", () => {
   it("members see their club and roster; others get 404", async () => {
@@ -26,10 +24,10 @@ describe("clubs", () => {
     const mine = api.store.addClub("Mine");
     const theirs = api.store.addClub("Theirs");
     const clubAdmin = api.store.addUser({ roles: ["CLUB_ADMIN"], clubId: mine.id });
-    const cookie = api.sessionFor(clubAdmin);
-    expect((await multipart(api, cookie, "PATCH", `/api/clubs/${mine.id}`, form({ name: "Renamed" }))).status).toBe(200);
+    const as = api.as(clubAdmin);
+    expect((await as.clubs({ id: mine.id }).patch({ name: "Renamed" })).status).toBe(200);
     expect(api.store.clubs.get(mine.id)!.name).toBe("Renamed");
-    expect((await multipart(api, cookie, "PATCH", `/api/clubs/${theirs.id}`, form({ name: "Hacked" }))).status).toBe(404);
+    expect((await as.clubs({ id: theirs.id }).patch({ name: "Hacked" })).status).toBe(404);
     expect(api.store.clubs.get(theirs.id)!.name).toBe("Theirs");
   });
 
@@ -37,17 +35,20 @@ describe("clubs", () => {
     const api = testApi();
     const club = api.store.addClub("C");
     const coach = api.store.addUser({ roles: ["COACH"], clubId: club.id });
-    expect((await multipart(api, api.sessionFor(coach), "PATCH", `/api/clubs/${club.id}`, form({ name: "XY" }))).status).toBe(403);
+    expect((await api.as(coach).clubs({ id: club.id }).patch({ name: "XY" })).status).toBe(403);
+    expect((await upload(api, api.sessionFor(coach), `/api/clubs/${club.id}/images/picture`, new Uint8Array([1]))).status).toBe(403);
   });
 
   it("system admins create clubs with a picture served as a cacheable image", async () => {
     const api = testApi();
     const admin = api.store.addUser({ roles: ["SYSTEM_ADMIN"] });
     const cookie = api.sessionFor(admin);
-    const res = await multipart(api, cookie, "POST", "/api/clubs", form({ name: "New Club", picture: new Blob([new Uint8Array([7, 8, 9])], { type: "image/png" }) }));
+    const created = await api.as(admin).clubs.post({ name: "New Club" });
+    expect(created.data?.pictureUrl).toBeNull();
+    const res = await upload(api, cookie, `/api/clubs/${created.data!.id}/images/picture`, new Uint8Array([7, 8, 9]));
     expect(res.status).toBe(200);
     const club = (await res.json()) as any;
-    expect(club.pictureUrl).toMatch(/^\/api\/media\/clubs\/[a-f0-9]{24}\/picture\/v3x70000$/);
+    expect(club.pictureUrl).toMatch(/^\/api\/media\/clubs\/[a-f0-9]{24}\/picture\/[a-f0-9]{32}$/);
     const image = await api.request(club.pictureUrl, { headers: { cookie } });
     expect(image.status).toBe(200);
     expect(image.headers.get("cache-control")).toBe("private, max-age=31536000, immutable");
@@ -94,22 +95,22 @@ describe("profiles", () => {
     const api = testApi();
     const user = api.store.addUser({ name: "Old" });
     const cookie = api.sessionFor(user);
-    const res = await multipart(api, cookie, "PATCH", "/api/profiles/me", form({ name: "New", bio: "Smash!", photo: new Blob([new Uint8Array([1, 2])]) }));
+    const saved = await api.as(user).profiles.me.patch({ name: "New", bio: "Smash!" });
+    expect(saved.data).toMatchObject({ name: "New", bio: "Smash!", photoUrl: null });
+    const res = await upload(api, cookie, "/api/profiles/me/images/photo", new Uint8Array([1, 2]));
     expect(res.status).toBe(200);
     const profile = (await res.json()) as any;
-    expect(profile).toMatchObject({ name: "New", bio: "Smash!" });
     expect(profile.photoUrl).toContain(`/api/media/profiles/${user.id}/photo/`);
     const session = await api.as(user).auth.session.get();
     expect(session.data?.user).toMatchObject({ name: "New", photoUrl: profile.photoUrl });
   });
 
-  it("an empty file removes the photo", async () => {
+  it("DELETE removes the photo", async () => {
     const api = testApi();
     const user = api.store.addUser({});
-    const cookie = api.sessionFor(user);
-    await multipart(api, cookie, "PATCH", "/api/profiles/me", form({ photo: new Blob([new Uint8Array([1])]) }));
-    const res = await multipart(api, cookie, "PATCH", "/api/profiles/me", form({ photo: new Blob([]) }));
-    expect(((await res.json()) as any).photoUrl).toBeNull();
+    await upload(api, api.sessionFor(user), "/api/profiles/me/images/photo", new Uint8Array([1]));
+    const res = await api.as(user).profiles.me.images({ field: "photo" }).delete();
+    expect(res.data?.photoUrl).toBeNull();
   });
 
   it("legacy images (raw base64 or a doubled data: prefix) are still served", async () => {

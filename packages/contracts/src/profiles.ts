@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { CalendarDay, IdSchema, ImageFileSchema, ImageUrlSchema, IsoDateTime, RoleSchema } from "./common";
+import { CalendarDay, IdSchema, ImageUrlSchema, IsoDateTime, RoleSchema } from "./common";
 
 export const ProfileSchema = z.object({
   userId: IdSchema,
@@ -21,12 +21,12 @@ export const ProfileSchema = z.object({
 });
 export type Profile = z.infer<typeof ProfileSchema>;
 
-/** Multipart. An empty file removes the image; a missing field leaves it alone; "" clears a text field. */
-export const UpdateProfileFormSchema = z.object({
+/** A missing field leaves it alone; "" clears a text field. Images have their own endpoints (`/me/images/:field`). */
+export const UpdateProfileBodySchema = z.object({
   name: z.string().min(1).max(80).optional(),
   birthday: z.union([CalendarDay, z.literal("")]).optional(),
   sex: z.string().max(20).optional(),
   bio: z.string().max(500).optional(),
-  photo: ImageFileSchema,
-  banner: ImageFileSchema,
 });
+
+export const ProfileImageParamsSchema = z.object({ field: z.enum(["photo", "banner"]) });

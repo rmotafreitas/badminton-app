@@ -3,12 +3,15 @@ import { APP_ORIGIN, testApi } from "../support";
 
 type Api = ReturnType<typeof testApi>;
 
-/** A Data write: `values` as JSON plus image files, multipart like the web app sends. */
-const write = (api: Api, cookie: string, method: "POST" | "PATCH", path: string, values: object, files: Record<string, Blob> = {}) => {
+/** A Data write: the fields to set, as JSON like the web app sends. */
+const write = (api: Api, cookie: string, method: "POST" | "PATCH", path: string, values: object) =>
+  api.request(path, { method, headers: { cookie, origin: APP_ORIGIN, "content-type": "application/json" }, body: JSON.stringify({ values }) });
+
+/** An image upload: multipart with one `file` part. */
+const upload = (api: Api, cookie: string, path: string, bytes: Uint8Array) => {
   const form = new FormData();
-  form.set("values", JSON.stringify(values));
-  for (const [k, v] of Object.entries(files)) form.set(k, v);
-  return api.request(path, { method, headers: { cookie, origin: APP_ORIGIN }, body: form });
+  form.set("file", new Blob([Buffer.from(bytes)]));
+  return api.request(path, { method: "PUT", headers: { cookie, origin: APP_ORIGIN }, body: form });
 };
 
 const get = (api: Api, cookie: string, path: string) => api.request(path, { headers: { cookie } });
@@ -189,11 +192,17 @@ describe("data: writes go through the rules", () => {
   it("a club admin edits their club with images, not another club", async () => {
     const w = world();
     const cookie = w.cookie(w.clubAdmin);
-    const res = await write(w.api, cookie, "PATCH", `/api/data/clubs/${w.club.id}`, { name: "CFBG Porto" }, { banner: new Blob([new Uint8Array([1, 2, 3])]) });
+    const res = await write(w.api, cookie, "PATCH", `/api/data/clubs/${w.club.id}`, { name: "CFBG Porto" });
     expect(res.status).toBe(200);
-    const record = await json(res);
-    expect(record.row.values.name).toBe("CFBG Porto");
-    expect(record.row.values.banner).toMatch(/^\/api\/media\/clubs\/[a-f0-9]{24}\/banner\//);
+    expect((await json(res)).row.values.name).toBe("CFBG Porto");
+    const withBanner = await upload(w.api, cookie, `/api/data/clubs/${w.club.id}/images/banner`, new Uint8Array([1, 2, 3]));
+    expect(withBanner.status).toBe(200);
+    expect((await json(withBanner)).row.values.banner).toMatch(/^\/api\/media\/clubs\/[a-f0-9]{24}\/banner\/[a-f0-9]{32}$/);
+    expect((await upload(w.api, cookie, `/api/data/clubs/${w.other.id}/images/banner`, new Uint8Array([1]))).status).toBe(404);
+    // A member's photo is theirs: not an editable Data field, even for the club admin.
+    expect((await upload(w.api, cookie, `/api/data/users/${w.player.id}/images/photo`, new Uint8Array([1]))).status).toBe(400);
+    const removed = await w.api.request(`/api/data/clubs/${w.club.id}/images/banner`, { method: "DELETE", headers: { cookie, origin: APP_ORIGIN, "content-type": "application/json" } });
+    expect(await json(removed)).toMatchObject({ row: { values: { banner: null } } });
     expect((await write(w.api, cookie, "PATCH", `/api/data/clubs/${w.other.id}`, { name: "Hacked" })).status).toBe(404);
     // Club admins can't create or delete clubs.
     expect((await write(w.api, cookie, "POST", "/api/data/clubs", { name: "Mine too" })).status).toBe(403);

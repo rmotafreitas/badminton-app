@@ -1,13 +1,15 @@
 import {
   AddMemberBodySchema,
   AssignClubBodySchema,
+  ClubBodySchema,
   ClubDetailSchema,
-  ClubFormSchema,
+  ClubImageParamsSchema,
   ClubListSchema,
   ClubSchema,
-  CreateClubFormSchema,
+  CreateClubBodySchema,
   ErrorResponseSchema,
   IdParamsSchema,
+  ImageUploadSchema,
   MemberParamsSchema,
   MemberRolesResponseSchema,
   SetMemberRolesBodySchema,
@@ -15,17 +17,15 @@ import {
 } from "@bb/contracts";
 import { Elysia } from "elysia";
 import { z } from "zod";
-import { type Authentication, toUpload } from "@/http";
+import { type Authentication, uploadBytes } from "@/http";
 import type { ApiDeps } from "@/modules/deps";
 import { presentClub, presentClubDetail, presentUserSummary } from "@/modules/presenters";
 
-const errors = { 400: ErrorResponseSchema, 401: ErrorResponseSchema, 403: ErrorResponseSchema, 404: ErrorResponseSchema, 409: ErrorResponseSchema, 422: ErrorResponseSchema };
+const errors = { 400: ErrorResponseSchema, 401: ErrorResponseSchema, 403: ErrorResponseSchema, 404: ErrorResponseSchema, 409: ErrorResponseSchema, 422: ErrorResponseSchema, 429: ErrorResponseSchema };
 
-const clubInput = async (form: z.infer<typeof ClubFormSchema>) => ({
-  name: form.name,
-  location: form.location === undefined ? undefined : form.location || null,
-  picture: await toUpload(form.picture),
-  banner: await toUpload(form.banner),
+const clubInput = (body: z.infer<typeof ClubBodySchema>) => ({
+  name: body.name,
+  location: body.location === undefined ? undefined : body.location || null,
 });
 
 export function clubRoutes(auth: Authentication, deps: ApiDeps) {
@@ -38,10 +38,10 @@ export function clubRoutes(auth: Authentication, deps: ApiDeps) {
     .post(
       "/",
       async ({ actor, body }) => {
-        const input = await clubInput(body);
+        const input = clubInput(body);
         return presentClub(await deps.createClub.execute({ actor, input: { ...input, name: body.name } }));
       },
-      { auth: true, body: CreateClubFormSchema, response: { 200: ClubSchema, ...errors } },
+      { auth: true, body: CreateClubBodySchema, response: { 200: ClubSchema, ...errors } },
     )
     .post(
       "/assignments",
@@ -59,8 +59,25 @@ export function clubRoutes(auth: Authentication, deps: ApiDeps) {
     .patch(
       "/:id",
       async ({ actor, params, body }) =>
-        presentClub(await deps.updateClub.execute({ actor, clubId: params.id, input: await clubInput(body) })),
-      { auth: true, params: IdParamsSchema, body: ClubFormSchema, response: { 200: ClubSchema, ...errors } },
+        presentClub(await deps.updateClub.execute({ actor, clubId: params.id, input: clubInput(body) })),
+      { auth: true, params: IdParamsSchema, body: ClubBodySchema, response: { 200: ClubSchema, ...errors } },
+    )
+    // The logo and banner, one at a time, after the club itself is saved.
+    .put(
+      "/:id/images/:field",
+      async ({ actor, params, body }) => {
+        await deps.setImage.execute({ actor, target: { owner: "club", id: params.id, field: params.field }, bytes: await uploadBytes(body.file) });
+        return presentClub(await deps.getClub.execute({ actor, clubId: params.id }));
+      },
+      { auth: true, params: ClubImageParamsSchema, body: ImageUploadSchema, response: { 200: ClubSchema, ...errors } },
+    )
+    .delete(
+      "/:id/images/:field",
+      async ({ actor, params }) => {
+        await deps.removeImage.execute({ actor, target: { owner: "club", id: params.id, field: params.field } });
+        return presentClub(await deps.getClub.execute({ actor, clubId: params.id }));
+      },
+      { auth: true, params: ClubImageParamsSchema, response: { 200: ClubSchema, ...errors } },
     )
     .delete(
       "/:id",

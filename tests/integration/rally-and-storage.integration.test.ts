@@ -84,22 +84,50 @@ describe.skipIf(!s3)("S3ObjectStorage (SeaweedFS)", () => {
     expect((await fetch(await s3!.presignGet(key, 300))).status).toBe(404);
     await s3!.delete(key); // deleting twice is fine
   });
+
+  it("server-side put → get → delete (processed images)", async () => {
+    const key = `images/profiles/photo/${crypto.randomUUID()}.webp`;
+    const body = new Uint8Array([82, 73, 70, 70, 1, 2, 3]);
+    await s3!.put(key, body, "image/webp");
+    expect(await s3!.get(key)).toEqual(body);
+    await s3!.delete(key);
+    expect(await s3!.get(key)).toBeNull();
+  });
 });
 
 describe("sharpImageProcessor", () => {
-  it("re-encodes to WebP within bounds, versioned by content", async () => {
-    const png = await sharp({ create: { width: 2000, height: 1000, channels: 3, background: "#15803d" } }).png().toBuffer();
-    const a = await sharpImageProcessor.toWebp(png, { maxWidth: 512, maxHeight: 512, quality: 70 });
-    const b = await sharpImageProcessor.toWebp(png, { maxWidth: 512, maxHeight: 512, quality: 70 });
-    expect(a.dataUrl.startsWith("data:image/webp;base64,")).toBe(true);
-    expect(a.version).toBe(b.version);
-    const meta = await sharp(Buffer.from(a.dataUrl.split(",")[1]!, "base64")).metadata();
+  const preset = { maxWidth: 512, maxHeight: 512, quality: 70 };
+  const code = (promise: Promise<unknown>) => promise.then(() => "ok", (e: BusinessRuleViolation) => e.code);
+  const solid = (width: number, height: number) => sharp({ create: { width, height, channels: 3, background: "#15803d" } });
+
+  it("re-encodes to WebP within bounds", async () => {
+    const png = await solid(2000, 1000).png().toBuffer();
+    const meta = await sharp(await sharpImageProcessor.toWebp(png, preset)).metadata();
     expect([meta.format, meta.width, meta.height]).toEqual(["webp", 512, 256]);
   });
 
-  it("refuses something that isn't an image", async () => {
-    await expect(sharpImageProcessor.toWebp(new TextEncoder().encode("<script>"), { maxWidth: 10, maxHeight: 10, quality: 50 })).rejects.toBeInstanceOf(
-      BusinessRuleViolation,
-    );
+  it("accepts JPEG, PNG, WebP, AVIF and GIF (first frame) by their bytes", async () => {
+    for (const encoded of [solid(64, 32).jpeg(), solid(64, 32).png(), solid(64, 32).webp(), solid(64, 32).avif(), solid(64, 32).gif()]) {
+      const meta = await sharp(await sharpImageProcessor.toWebp(await encoded.toBuffer(), preset)).metadata();
+      expect([meta.format, meta.width, meta.pages ?? 1]).toEqual(["webp", 64, 1]);
+    }
+  });
+
+  it("refuses other formats, unreadable bytes and decompression bombs", async () => {
+    const svg = new TextEncoder().encode('<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"/>');
+    expect(await code(sharpImageProcessor.toWebp(svg, preset))).toBe("image_unsupported");
+    expect(await code(sharpImageProcessor.toWebp(await solid(16, 16).tiff().toBuffer(), preset))).toBe("image_unsupported");
+    expect(await code(sharpImageProcessor.toWebp(new TextEncoder().encode("<script>"), preset))).toBe("invalid_image");
+    // 8000 × 6000 = 48 MP of one colour compresses to a few KB: refused from the header, before decoding.
+    const bomb = await solid(8000, 6000).png({ compressionLevel: 9 }).toBuffer();
+    expect(bomb.length).toBeLessThan(4 * 1024 * 1024);
+    expect(await code(sharpImageProcessor.toWebp(bomb, preset))).toBe("image_too_large");
+  });
+
+  it("strips metadata (EXIF, GPS) and turns the image upright", async () => {
+    const tagged = await solid(40, 20).withExif({ IFD0: { Copyright: "secret-gps" } }).withMetadata({ orientation: 6 }).jpeg().toBuffer();
+    const out = await sharpImageProcessor.toWebp(tagged, preset);
+    const meta = await sharp(out).metadata();
+    expect([meta.width, meta.height, meta.exif]).toEqual([20, 40, undefined]);
   });
 });

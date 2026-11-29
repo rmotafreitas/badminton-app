@@ -28,5 +28,8 @@ export const OkSchema = z.object({ ok: z.literal(true) });
 /** A URL path to a cacheable image (`/api/media/...`), or null when there is none. */
 export const ImageUrlSchema = z.string().nullable();
 
-/** A multipart image upload. An empty file removes the image; a missing field leaves it alone. */
-export const ImageFileSchema = z.file().max(10 * 1024 * 1024).optional();
+/**
+ * `PUT .../images/:field`, multipart with one `file` part. This bound only stops absurd bodies early; the real limit
+ * (4 MB, under Vercel's 4.5 MB request cap) is the field's, checked by the API with a clear message.
+ */
+export const ImageUploadSchema = z.object({ file: z.file().max(8 * 1024 * 1024) });

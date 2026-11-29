@@ -11,8 +11,9 @@ const Version = z.string().regex(/^[a-z0-9]{6,32}$/i);
  * is cached by the browser for a year and a changed photo simply gets a new URL. Never in JSON again.
  */
 export function mediaRoutes(auth: Authentication, deps: ApiDeps) {
-  const serve = async (owner: "profile" | "club", id: string, kind: "photo" | "picture" | "banner", set: { headers: Record<string, unknown> }) => {
-    const image = await deps.getImage.execute({ owner, id, kind });
+  const serve = async (owner: "profile" | "club", id: string, field: "photo" | "picture" | "banner", set: { headers: Record<string, unknown> }) => {
+    // Inline or in the bucket, the bytes come through here: one URL, one sign-in rule, a private bucket.
+    const image = await deps.getImage.execute({ owner, id, field });
     immutableImage(set);
     return new Response(image.bytes, { headers: { "content-type": image.contentType } });
   };
