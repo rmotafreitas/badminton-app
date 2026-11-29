@@ -15,6 +15,7 @@ import {
 } from "@bb/domain";
 import type { ClubRepository } from "@/clubs";
 import type { GameRepository } from "@/games";
+import type { ImageCleanup } from "@/media";
 import type { ProfileRepository } from "@/profiles";
 import type { RallySessionRepository } from "@/rally";
 import type { RegistrationRepository } from "@/registrations";
@@ -40,6 +41,7 @@ interface Deps {
   readonly rally: Pick<RallySessionRepository, "findForUser">;
   readonly registrations: Pick<RegistrationRepository, "listByUser">;
   readonly storage: Pick<ObjectStorage, "delete">;
+  readonly imageCleanup: ImageCleanup;
 }
 
 export const cleanPersonName = (name: string) => {
@@ -143,6 +145,8 @@ export class DeleteAccount {
     // Registrations and details go with the account (cascade); their signed scans live in storage, so delete those.
     const scans = (await this.deps.registrations.listByUser(userId)).flatMap((r) => (r.signedFileKey ? [r.signedFileKey] : []));
     await Promise.all(scans.map((key) => this.deps.storage.delete(key)));
+    const images = await this.deps.imageCleanup.collect("profile", userId);
     await this.deps.users.delete(userId);
+    await this.deps.imageCleanup.discard(images, "account_deleted");
   }
 }

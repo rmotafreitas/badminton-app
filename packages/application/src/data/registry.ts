@@ -49,7 +49,7 @@ export interface FieldDef {
   /** For `enum`: how each option reads (the raw value when missing). */
   readonly optionLabels?: Readonly<Record<string, Label>>;
   /** For `image`: where `/api/media` finds it. */
-  readonly image?: { readonly owner: "club" | "profile"; readonly kind: string };
+  readonly image?: { readonly owner: "club"; readonly kind: "picture" | "banner" } | { readonly owner: "profile"; readonly kind: "photo" | "banner" };
   /** A column of the table. */
   readonly list?: boolean;
   /** Matched by the search box (text-like fields only). */
