@@ -58,10 +58,30 @@ reaches another feature only through its `index.ts`, and `shared/` imports no fe
 ### Caching (server)
 
 - Every `/api` response is `Cache-Control: private, no-store` (set before routing, errors included).
-- **Images are no longer inlined as base64 in JSON.** Profiles and clubs store a content version (`photoVersion`, …);
-  responses carry `/api/media/<owner>/<id>/<kind>/<version>`, served as bytes with
-  `private, max-age=31536000, immutable`. A changed photo gets a new URL. After deploying, run
-  `bun run db:backfill-images` once.
+- **Images are never inlined in JSON.** Profiles and clubs store a version per image (`photoVersion`, …, random per
+  write); responses carry `/api/media/<owner>/<id>/<field>/<version>`, served as bytes with
+  `private, max-age=31536000, immutable`. A changed photo gets a new URL.
+
+### Images (per-field storage)
+
+- **Each image field chooses where it is stored**, in `IMAGE_FIELDS` (`packages/application/src/media/fields.ts`):
+  `inline` (a WebP `data:` URL in the owner's MongoDB document) or `object` (a WebP in the S3/R2 bucket under
+  `images/{profiles|clubs}/{field}/{uuid}.webp`, the document keeps the key). Today all four fields (profile photo and
+  banner, club picture and banner) are `inline`. The value itself says which backend holds it, so a field can hold
+  both while it is being moved. A field set to `object` without `S3_*` stops the API at start.
+- **Uploads:** `PUT /api/profiles/me/images/:field`, `/api/clubs/:id/images/:field` and
+  `/api/data/:table/:id/images/:field` (multipart, one `file` part); `DELETE` the same path removes it. The web saves
+  the record first and the images after, one by one, so a refused image never makes the save look failed.
+- **Checks** (`SetImage`, `sharpImageProcessor`): the owner's rules (yourself; your club as its admin; system admins),
+  20 uploads per person per hour, at most 4 MB (Vercel's body limit is 4.5 MB; the browser shrinks big photos first),
+  format read from the bytes (JPEG, PNG, WebP, AVIF, GIF first frame), at most 40 megapixels (checked from the header,
+  before decoding). Re-encoding to WebP strips EXIF/GPS and applies the orientation.
+- **Replacing** stores the new bytes, then compare-and-sets the slot on its version (a concurrent upload that lost
+  retries), then deletes the old bytes. A bucket object that can't be deleted goes into `OrphanedObject`; the daily
+  cron (`SweepOrphanedObjects`) retries it. Deleting a club or an account deletes its images.
+- **Serving:** inline or in the bucket, bytes go through `/api/media`, behind sign-in. The bucket stays private.
+- **Moving a field:** change its `backend`, deploy, then `bun run images:move --field club.banner --to object`
+  (`--dry-run` first). It copies before switching and deletes after, skips what's already moved, and can be re-run.
 - The `Cache` port exists with a `NoopCache` default. Cache only immutable or staleness-tolerant data, never anything
   per user under a key without the user, and fail open.
 - No N+1: a page of games loads all its players with one `PlayerDirectory` query.
@@ -153,8 +173,8 @@ src/shared/     ui/ (shadcn), components/, lib/, i18n/ (pt-PT, en-US), theme.tsx
   IndexedDB and restored on start. Sign-out cancels in-flight queries, wipes the persisted cache and clears memory, in
   that order, so nothing can repopulate it. Bump `CACHE_SCHEMA_VERSION` when a persisted shape changes.
 - **Global 401:** any query or mutation answered 401 ends the session locally and redirects to `/login?redirect=…`.
-- **Writes** always send `content-type: application/json` (the CSRF guard needs it, even for DELETE). Multipart
-  (images) goes through `sendForm`.
+- **Writes** always send `content-type: application/json` (the CSRF guard needs it, even for DELETE). Image
+  uploads are the only multipart requests (`sendImage` / `applyImages` in `app/api.ts`).
 - **Service worker** (`public/sw.js`): never caches `/api`; navigations network-first for 2.5 s, then the cached
   shell (weak gym Wi-Fi never stalls the start); hashed assets cache-first.
 - **Code splitting:** `"sideEffects"` in `apps/web/package.json` lets route files import feature barrels without

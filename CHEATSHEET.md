@@ -14,7 +14,7 @@ API on `127.0.0.1:3000` and the web app on `https://localhost:5173` (it proxies 
 `scripts/seed.ts` has its `main()` call commented out on purpose (it wipes the DB).
 Seeded password login: `admin@email.local` / `password`. `make db-seed-demo` adds demo games (local DB only).
 
-### Object storage (Rally Analysis videos)
+### Object storage (Rally Analysis videos, signed scans, images set to `object`)
 
 | Env              | Service                  | Endpoint                                     |
 | ---------------- | ------------------------ | -------------------------------------------- |
@@ -24,6 +24,11 @@ Seeded password login: `admin@email.local` / `password`. `make db-seed-demo` add
 Dev credentials live in `infra/seaweedfs/s3.json` (local only). The API reads `S3_*` from the root `.env`.
 Videos never pass through the API: it presigns PUT/GET URLs and the browser talks to storage directly
 (the R2 bucket needs a CORS rule for the app origin). A daily Vercel Cron purges expired videos (`CRON_SECRET`).
+
+Images are different: each field picks `inline` (MongoDB) or `object` (bucket, through the API) in `IMAGE_FIELDS`
+(`packages/application/src/media/fields.ts`). To move a field: change it there, deploy, then
+`bun run images:move --field <profile.photo|profile.banner|club.picture|club.banner> --to <object|inline> --dry-run`,
+and again without `--dry-run`. The same daily cron retries bucket objects that failed to delete (`OrphanedObject`).
 
 ---
 
