@@ -58,6 +58,19 @@ export const uiEnUS = {
     unknownPlayer: "Unknown player",
     noClub: "No club",
   },
+  images: {
+    /** Toast when the record saved but one of its images didn't. */
+    failed: "{image} wasn't saved: {reason}",
+    tooBig: "Images can be at most 4 MB.",
+    reasons: {
+      file_too_large: "it's bigger than 4 MB.",
+      invalid_image: "that file isn't an image we can read.",
+      image_unsupported: "use a JPEG, PNG, WebP, AVIF or GIF image.",
+      image_too_large: "it has too many pixels; use a smaller one.",
+      rate_limited: "too many uploads this hour; try again later.",
+      image_changed: "it changed while uploading; try again.",
+    },
+  },
   errors: {
     title: "Something went wrong",
     body: "We couldn't load this. Check your connection and try again.",
@@ -516,6 +529,18 @@ export const uiPtPT: typeof uiEnUS = {
     you: "Tu",
     unknownPlayer: "Jogador desconhecido",
     noClub: "Sem clube",
+  },
+  images: {
+    failed: "{image} não foi guardada: {reason}",
+    tooBig: "As imagens podem ter no máximo 4 MB.",
+    reasons: {
+      file_too_large: "tem mais de 4 MB.",
+      invalid_image: "esse ficheiro não é uma imagem que consigamos ler.",
+      image_unsupported: "usa uma imagem JPEG, PNG, WebP, AVIF ou GIF.",
+      image_too_large: "tem demasiados píxeis; usa uma mais pequena.",
+      rate_limited: "demasiados envios nesta hora; tenta mais tarde.",
+      image_changed: "mudou durante o envio; tenta de novo.",
+    },
   },
   errors: {
     title: "Algo correu mal",

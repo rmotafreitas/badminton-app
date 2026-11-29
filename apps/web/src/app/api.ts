@@ -1,6 +1,9 @@
 import type { App } from "@bb/api";
 import type { ErrorResponse } from "@bb/contracts";
 import { type Treaty, treaty } from "@elysiajs/eden";
+import type { ImageChoice } from "@/shared/components/image-field";
+
+export type { ImageChoice };
 
 /** A non-2xx answer, as a real error so Query, the router and the error boundaries all see it. */
 export class ApiError extends Error {
@@ -95,11 +98,20 @@ export function unwrap<R extends EdenResult>(result: R): Extract<R, { error: nul
   throw toApiError(typeof error.status === "number" ? error.status : result.response.status, error.value);
 }
 
-/** Multipart writes (images) go through plain fetch: Eden would serialise them, and we want FormData as-is. */
-export async function sendForm<T>(method: "POST" | "PATCH", path: string, form: FormData): Promise<T> {
+/**
+ * `PUT` a new image (multipart, one `file` part: Eden would serialise it) or `DELETE` it. Resolves with the owner as
+ * the API now has it (profile, club or Data record).
+ */
+export async function sendImage<T>(path: string, file: File | null): Promise<T> {
   let response: Response;
   try {
-    response = await fetch(path, { method, body: form, credentials: "same-origin" });
+    if (file) {
+      const body = new FormData();
+      body.set("file", file);
+      response = await fetch(path, { method: "PUT", body, credentials: "same-origin" });
+    } else {
+      response = await fetch(path, { method: "DELETE", headers: { "content-type": "application/json" }, credentials: "same-origin" });
+    }
   } catch (cause) {
     throw new NetworkError({ cause });
   }
@@ -108,8 +120,29 @@ export async function sendForm<T>(method: "POST" | "PATCH", path: string, form: 
   return body as T;
 }
 
-/** An optional image in a multipart form: a File sets it, `null` removes it (an empty file), `undefined` leaves it. */
-export function setImageField(form: FormData, key: string, file: File | null | undefined) {
-  if (file === null) form.set(key, new File([], "empty"));
-  else if (file) form.set(key, file);
+export interface ImagesResult<T> {
+  /** The owner after the last image that went through (undefined: none did). */
+  readonly latest: T | undefined;
+  /** Image fields that were refused or failed, with why. */
+  readonly failed: ReadonlyArray<{ field: string; error: Error }>;
+}
+
+/**
+ * After the record itself is saved: sends each changed image, one at a time, to `${base}/${field}`. One refused image
+ * doesn't stop the others and never undoes the save; the caller shows what failed.
+ */
+export async function applyImages<T>(base: string, choices: Readonly<Record<string, ImageChoice>>, onField?: (field: string | null) => void): Promise<ImagesResult<T>> {
+  let latest: T | undefined;
+  const failed: { field: string; error: Error }[] = [];
+  for (const [field, choice] of Object.entries(choices)) {
+    if (choice === undefined) continue;
+    onField?.(field);
+    try {
+      latest = await sendImage<T>(`${base}/${encodeURIComponent(field)}`, choice);
+    } catch (error) {
+      failed.push({ field, error: error instanceof Error ? error : new Error(String(error)) });
+    }
+  }
+  onField?.(null);
+  return { latest, failed };
 }

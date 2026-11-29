@@ -5,6 +5,7 @@ import { ChevronRight, Pencil, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { useAppContext } from "@/app/context";
+import { useReportImageFailures } from "@/shared/components/image-field";
 import { useSessionUser } from "@/features/auth";
 import { ResponsiveSheet } from "@/shared/components/responsive-sheet";
 import { useDictionary } from "@/shared/i18n";
@@ -22,7 +23,7 @@ import {
 import { Button } from "@/shared/ui/button";
 import { Skeleton } from "@/shared/ui/skeleton";
 import { Spinner } from "@/shared/ui/spinner";
-import { createRecord, dataKeys, dataRecordQuery, dataRelatedQuery, deleteRecord, invalidateAfterDataWrite, updateRecord } from "./api";
+import { createRecord, dataKeys, dataRecordQuery, dataRelatedQuery, deleteRecord, invalidateAfterDataWrite, saveRecordImages, updateRecord } from "./api";
 import { FieldValue, type Refs, useLabel, useRowTitle } from "./fields";
 import { blankValues, type FormImages, type FormValues, RecordFields, rowValues } from "./record-form";
 
@@ -93,15 +94,17 @@ export function RecordSheet({
   const label = useLabel();
   const rowTitle = useRowTitle();
   const { api, queryClient } = useAppContext();
-  const creating = listRow === null;
+  /** A row created here whose image was refused: the sheet stays open on it, now editing it. */
+  const [createdRow, setCreatedRow] = useState<DataRow | null>(null);
+  const creating = listRow === null && createdRow === null;
   const record = useQuery({
-    ...dataRecordQuery(api, table.key, listRow?.id ?? ""),
+    ...dataRecordQuery(api, table.key, (listRow ?? createdRow)?.id ?? ""),
     enabled: open && !creating,
     initialData: listRow ? { table, row: listRow, refs: listRefs } : undefined,
     initialDataUpdatedAt: 0,
   });
   const live = record.data ?? null;
-  const row = live?.row ?? listRow;
+  const row = live?.row ?? listRow ?? createdRow;
   const refs = { ...listRefs, ...live?.refs } as Refs;
   const current = live?.table ?? table;
 
@@ -112,6 +115,8 @@ export function RecordSheet({
   const [editing, setEditing] = useState(creating);
   const [values, setValues] = useState<FormValues>(() => (creating ? blankValues(formFields("create")) : {}));
   const [images, setImages] = useState<FormImages>({});
+  const [uploading, setUploading] = useState<string | null>(null);
+  const reportImageFailures = useReportImageFailures();
   const [confirmDelete, setConfirmDelete] = useState(false);
 
   const startEdit = () => {
@@ -127,14 +132,27 @@ export function RecordSheet({
   };
 
   const save = useMutation({
-    mutationFn: () =>
-      creating
-        ? createRecord(table.key, { values, images: imagesToSend(images) })
-        : updateRecord(table.key, row!.id, { values: changedValues(rowValues(formFields("edit"), row!), values), images: imagesToSend(images) }),
-    onSuccess: (saved) => {
+    // The record first, then each changed image: a refused image never makes the save look failed.
+    mutationFn: async () => {
+      const wasCreating = creating;
+      const saved = wasCreating
+        ? await createRecord(api, table.key, values)
+        : await updateRecord(api, table.key, row!.id, changedValues(rowValues(formFields("edit"), row!), values));
+      const result = await saveRecordImages(table.key, saved.row.id, imagesToSend(images), setUploading);
+      return { saved: result.latest ?? saved, failed: result.failed, wasCreating };
+    },
+    onSuccess: ({ saved, failed, wasCreating }) => {
       remember(saved);
-      toast.success(creating ? dict.data.created : dict.data.saved);
-      if (creating) onOpenChange(false);
+      toast.success(wasCreating ? dict.data.created : dict.data.saved);
+      setImages({});
+      if (failed.length) {
+        if (wasCreating) setCreatedRow(saved.row);
+        const fieldLabel = (key: string) => {
+          const field = current.fields.find((f) => f.key === key);
+          return field ? label(field.label) : key;
+        };
+        reportImageFailures(failed, fieldLabel);
+      } else if (wasCreating) onOpenChange(false);
       else setEditing(false);
     },
   });
@@ -195,6 +213,7 @@ export function RecordSheet({
               refs={refs}
               onValues={setValues}
               onImages={setImages}
+              uploading={uploading}
               formId={formId}
               onSubmit={() => save.mutate()}
             />

@@ -3,7 +3,7 @@ import { useMutation } from "@tanstack/react-query";
 import { useState } from "react";
 import { toast } from "sonner";
 import { useAppContext } from "@/app/context";
-import { CoverAndPhotoField } from "@/shared/components/image-field";
+import { CoverAndPhotoField, type ImageChoice, useReportImageFailures } from "@/shared/components/image-field";
 import { initials } from "@/shared/components/player-avatar";
 import { ResponsiveSheet } from "@/shared/components/responsive-sheet";
 import { useDictionary } from "@/shared/i18n";
@@ -13,24 +13,35 @@ import { Input } from "@/shared/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/shared/ui/select";
 import { Spinner } from "@/shared/ui/spinner";
 import { Textarea } from "@/shared/ui/textarea";
-import { invalidateAfterProfile, updateMyProfile } from "@/features/profiles/api";
+import { invalidateAfterProfile, saveMyProfileImages, updateMyProfile } from "@/features/profiles/api";
 
 export function EditProfileDialog({ profile, open, onOpenChange }: { profile: Profile; open: boolean; onOpenChange: (open: boolean) => void }) {
   const dict = useDictionary().ui;
   const t = dict.profile;
-  const { queryClient } = useAppContext();
+  const { api, queryClient } = useAppContext();
   const [name, setName] = useState(profile.name);
   const [bio, setBio] = useState(profile.bio ?? "");
   const [birthday, setBirthday] = useState(profile.birthday ?? "");
   const [sex, setSex] = useState(profile.sex ?? "");
-  const [photo, setPhoto] = useState<File | null | undefined>();
-  const [banner, setBanner] = useState<File | null | undefined>();
+  const [photo, setPhoto] = useState<ImageChoice>();
+  const [banner, setBanner] = useState<ImageChoice>();
+  const [uploading, setUploading] = useState<string | null>(null);
+  const reportImageFailures = useReportImageFailures();
   const save = useMutation({
-    mutationFn: () => updateMyProfile({ name: name.trim(), bio, birthday, sex, photo, banner }),
-    onSuccess: async (saved) => {
+    // The profile first, then each changed image: a refused photo never makes the save look failed.
+    mutationFn: async () => {
+      const saved = await updateMyProfile(api, { name: name.trim(), bio, birthday, sex });
+      const images = await saveMyProfileImages({ photo, banner }, setUploading);
+      return { profile: images.latest ?? saved, failed: images.failed };
+    },
+    onSuccess: ({ profile: saved, failed }) => {
       toast.success(t.saved);
       void invalidateAfterProfile(queryClient, saved);
-      onOpenChange(false);
+      // What went through is the profile's now; a refused image is dropped so another can be picked.
+      setPhoto(undefined);
+      setBanner(undefined);
+      if (failed.length) reportImageFailures(failed, (field) => (field === "photo" ? t.photo : t.banner));
+      else onOpenChange(false);
     },
   });
   return (
@@ -53,8 +64,8 @@ export function EditProfileDialog({ profile, open, onOpenChange }: { profile: Pr
         }}
       >
         <CoverAndPhotoField
-          cover={{ label: t.banner, current: profile.bannerUrl, value: banner, onChange: setBanner }}
-          photo={{ label: t.photo, current: profile.photoUrl, value: photo, onChange: setPhoto }}
+          cover={{ label: t.banner, current: profile.bannerUrl, value: banner, onChange: setBanner, busy: uploading === "banner" }}
+          photo={{ label: t.photo, current: profile.photoUrl, value: photo, onChange: setPhoto, busy: uploading === "photo" }}
           removeLabel={dict.clubs.remove}
           fallback={initials(name || profile.name)}
         />

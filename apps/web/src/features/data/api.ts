@@ -1,6 +1,6 @@
 import type { DataOption, DataPage, DataRecord, DataRelated, DataTable } from "@bb/contracts";
 import { keepPreviousData, type QueryClient, queryOptions } from "@tanstack/react-query";
-import { type Api, sendForm, setImageField, unwrap } from "@/app/api";
+import { type Api, applyImages, type ImageChoice, unwrap } from "@/app/api";
 import { staleTime } from "@/app/query-client";
 
 export type Filters = Record<string, string | boolean | null>;
@@ -75,24 +75,16 @@ export const dataOptionsQuery = (api: Api, table: string, q: string) =>
     placeholderData: keepPreviousData,
   });
 
-/** `values`: fields to set (null clears). `images`: a File to set, null to remove, absent to keep. */
-export interface RecordWrite {
-  values: Record<string, unknown>;
-  images?: Record<string, File | null | undefined>;
-}
+/** `values`: fields to set (null clears). */
+export const createRecord = async (api: Api, table: string, values: Record<string, unknown>) =>
+  unwrap(await api.data({ table }).post({ values })) as DataRecord;
 
-const toForm = ({ values, images = {} }: RecordWrite) => {
-  const form = new FormData();
-  form.set("values", JSON.stringify(values));
-  for (const [key, file] of Object.entries(images)) setImageField(form, key, file);
-  return form;
-};
+export const updateRecord = async (api: Api, table: string, id: string, values: Record<string, unknown>) =>
+  unwrap(await api.data({ table })({ id }).patch({ values })) as DataRecord;
 
-export const createRecord = (table: string, write: RecordWrite) =>
-  sendForm<DataRecord>("POST", `/api/data/${encodeURIComponent(table)}`, toForm(write));
-
-export const updateRecord = (table: string, id: string, write: RecordWrite) =>
-  sendForm<DataRecord>("PATCH", `/api/data/${encodeURIComponent(table)}/${encodeURIComponent(id)}`, toForm(write));
+/** After the record is saved: each changed image field through its own endpoint. */
+export const saveRecordImages = (table: string, id: string, images: Readonly<Record<string, ImageChoice>>, onField?: (field: string | null) => void) =>
+  applyImages<DataRecord>(`/api/data/${encodeURIComponent(table)}/${encodeURIComponent(id)}/images`, images, onField);
 
 export const deleteRecord = async (api: Api, table: string, id: string) => unwrap(await api.data({ table })({ id }).delete());
 

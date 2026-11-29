@@ -365,11 +365,14 @@ export function RecordFields({
   onImages,
   formId,
   onSubmit,
+  uploading = null,
 }: {
   table: DataTable;
   fields: readonly DataField[];
   values: FormValues;
   images: FormImages;
+  /** The image field being uploaded right now, if any. */
+  uploading?: string | null;
   current: DataRow | null;
   refs: Refs;
   onValues: (v: FormValues) => void;
@@ -389,6 +392,7 @@ export function RecordFields({
       current: (current?.values[f.key] as string | null) ?? null,
       value: images[f.key],
       onChange: (file: ImageChoice) => onImages({ ...images, [f.key]: file }),
+      busy: uploading === f.key,
     };
   const coverSlot = slot(cover);
   const photoSlot = slot(photo);
