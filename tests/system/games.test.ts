@@ -33,6 +33,17 @@ describe("registering games", () => {
     expect(api.store.users.get(a.id)!.eloDoubles).toBe(200);
   });
 
+  it("the roster counts each member's games per type, so an unplayed 200 is told apart from a played one", async () => {
+    const api = testApi();
+    const { club, a, b, c } = club4(api);
+    await api.as(a).games.post(singles(club.id, a.id, b.id));
+    const members = (await api.as(a).clubs({ id: club.id }).get()).data!.members;
+    const counts = (id: string) => members.find((m) => m.id === id);
+    expect(counts(a.id)).toMatchObject({ singlesGames: 1, doublesGames: 0 });
+    expect(counts(b.id)).toMatchObject({ singlesGames: 1, doublesGames: 0 });
+    expect(counts(c.id)).toMatchObject({ eloSingles: 200, singlesGames: 0, doublesGames: 0 });
+  });
+
   it("a quick result (points) is one set", async () => {
     const api = testApi();
     const { club, a, b } = club4(api);

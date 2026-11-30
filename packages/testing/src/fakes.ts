@@ -305,7 +305,19 @@ export function fakeClubs(store: FakeStore): ClubRepository {
         .filter((u) => u.clubId === id)
         .map((u) => {
           const full = store.withProfile(u);
-          return { id: u.id, email: u.email, roles: u.roles, name: full.name, photoVersion: full.photoVersion, eloSingles: u.eloSingles, eloDoubles: u.eloDoubles, joinedAt: u.createdAt };
+          const played = [...store.games.values()].filter((g) => g.team1PlayerIds.includes(u.id) || g.team2PlayerIds.includes(u.id));
+          return {
+            id: u.id,
+            email: u.email,
+            roles: u.roles,
+            name: full.name,
+            photoVersion: full.photoVersion,
+            eloSingles: u.eloSingles,
+            eloDoubles: u.eloDoubles,
+            singlesGames: played.filter((g) => g.type === "SINGLES").length,
+            doublesGames: played.filter((g) => g.type === "DOUBLES").length,
+            joinedAt: u.createdAt,
+          };
         });
       return { ...strip(c), members };
     },

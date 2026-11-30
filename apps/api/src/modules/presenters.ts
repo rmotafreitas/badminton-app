@@ -56,6 +56,8 @@ export const presentClubDetail = (c: ClubWithMembers): ClubDetail => ({
     photoUrl: profileImageUrl(m.id, "photo", m.photoVersion),
     eloSingles: m.eloSingles,
     eloDoubles: m.eloDoubles,
+    singlesGames: m.singlesGames,
+    doublesGames: m.doublesGames,
     joinedAt: iso(m.joinedAt),
   })),
 });

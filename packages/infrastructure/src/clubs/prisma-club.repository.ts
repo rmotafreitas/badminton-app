@@ -1,5 +1,5 @@
 import type { ClubRepository } from "@bb/application";
-import { type Club, type ClubWithMembers, DEFAULT_RATING, isObjectId, type Role } from "@bb/domain";
+import { type Club, type ClubWithMembers, DEFAULT_RATING, type GameType, isObjectId, type Role } from "@bb/domain";
 import type { Prisma } from "@prisma/client";
 import type { Database } from "@/shared/database";
 
@@ -63,6 +63,7 @@ export class PrismaClubRepository implements ClubRepository {
       },
     });
     if (!row) return null;
+    const played = await this.gamesPlayed(row.users.map((u) => u.id));
     return {
       ...toClub(row),
       members: row.users.map((u) => ({
@@ -73,9 +74,32 @@ export class PrismaClubRepository implements ClubRepository {
         photoVersion: u.profile?.photoVersion ?? null,
         eloSingles: u.eloSingles ?? DEFAULT_RATING,
         eloDoubles: u.eloDoubles ?? DEFAULT_RATING,
+        singlesGames: played.get(u.id)?.SINGLES ?? 0,
+        doublesGames: played.get(u.id)?.DOUBLES ?? 0,
         joinedAt: u.createdAt,
       })),
     };
+  }
+
+  /** Games of each type every one of `userIds` played (in any club), from one query over the players' games. */
+  private async gamesPlayed(userIds: readonly string[]): Promise<Map<string, Record<GameType, number>>> {
+    const counts = new Map<string, Record<GameType, number>>();
+    if (!userIds.length) return counts;
+    const ids = [...userIds];
+    const games = await this.db.game.findMany({
+      where: { OR: [{ team1PlayerIds: { hasSome: ids } }, { team2PlayerIds: { hasSome: ids } }] },
+      select: { type: true, team1PlayerIds: true, team2PlayerIds: true },
+    });
+    const wanted = new Set(ids);
+    for (const game of games) {
+      for (const id of [...game.team1PlayerIds, ...game.team2PlayerIds]) {
+        if (!wanted.has(id)) continue;
+        const row = counts.get(id) ?? { SINGLES: 0, DOUBLES: 0 };
+        row[game.type]++;
+        counts.set(id, row);
+      }
+    }
+    return counts;
   }
 
   async listAll(): Promise<Club[]> {

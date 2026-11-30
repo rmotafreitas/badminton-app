@@ -20,6 +20,9 @@ export interface ClubMember {
   readonly photoVersion: string | null;
   readonly eloSingles: number;
   readonly eloDoubles: number;
+  /** Games played of each type. With none, the rating is still the default: it shows as provisional and isn't ranked. */
+  readonly singlesGames: number;
+  readonly doublesGames: number;
   readonly joinedAt: Date;
 }
 

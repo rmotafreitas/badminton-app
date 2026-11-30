@@ -10,6 +10,7 @@ import { assignUser, ClubDialog, clubQuery, clubsQuery, invalidateClubs } from "
 import { usersQuery } from "@/features/users";
 import { Page, PageHeader } from "@/shared/components/page-header";
 import { PlayerAvatar } from "@/shared/components/player-avatar";
+import { isRanked, Rating } from "@/shared/components/rating";
 import { useDictionary, useLanguage } from "@/shared/i18n";
 import { fmt } from "@/shared/i18n/ui";
 import { formatDate } from "@/shared/lib/format";
@@ -58,7 +59,8 @@ function Roster({ club, viewerId, canManage }: { club: ClubDetail; viewerId: str
     () =>
       members
         .filter((m) => normalizeSearch(`${m.name ?? ""} ${m.email ?? ""}`).includes(normalizeSearch(query)))
-        .sort((a, b) => b.eloSingles - a.eloSingles),
+        // Ranked by singles; players without a singles game have no rank and come last.
+        .sort((a, b) => Number(isRanked(b.singlesGames)) - Number(isRanked(a.singlesGames)) || b.eloSingles - a.eloSingles || b.eloDoubles - a.eloDoubles),
     [members, query],
   );
   return (
@@ -82,7 +84,7 @@ function Roster({ club, viewerId, canManage }: { club: ClubDetail; viewerId: str
           <TableBody>
             {rows.map((m, i) => (
               <TableRow key={m.id} className={m.id === viewerId ? "bg-primary/5" : undefined}>
-                <TableCell className="tabular pl-3 text-muted-foreground sm:pl-6">{i + 1}</TableCell>
+                <TableCell className="tabular pl-3 text-muted-foreground sm:pl-6">{isRanked(m.singlesGames) ? i + 1 : "—"}</TableCell>
                 {/* A table cell only truncates with a width cap: on a phone the ratings must stay on screen. */}
                 <TableCell className="max-w-[10rem] sm:max-w-none">
                   <Link to="/profile/$userId" params={{ userId: m.id }} className="flex items-center gap-3 hover:underline">
@@ -96,8 +98,12 @@ function Roster({ club, viewerId, canManage }: { club: ClubDetail; viewerId: str
                 <TableCell className="hidden md:table-cell">
                   <RoleBadges roles={m.roles} />
                 </TableCell>
-                <TableCell className="tabular text-right font-semibold">{Math.round(m.eloSingles)}</TableCell>
-                <TableCell className="tabular pr-3 text-right font-semibold sm:pr-2">{Math.round(m.eloDoubles)}</TableCell>
+                <TableCell className="tabular text-right font-semibold whitespace-nowrap">
+                  <Rating value={m.eloSingles} games={m.singlesGames} />
+                </TableCell>
+                <TableCell className="tabular pr-3 text-right font-semibold whitespace-nowrap sm:pr-2">
+                  <Rating value={m.eloDoubles} games={m.doublesGames} />
+                </TableCell>
                 <TableCell className={canManage ? "hidden text-right text-muted-foreground lg:table-cell" : "hidden pr-6 text-right text-muted-foreground lg:table-cell"}>
                   {formatDate(m.joinedAt, lang)}
                 </TableCell>

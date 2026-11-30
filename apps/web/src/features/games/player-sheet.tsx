@@ -3,6 +3,7 @@ import { Check, Search } from "lucide-react";
 import { useMemo, useState } from "react";
 import { ResponsiveSheet } from "@/shared/components/responsive-sheet";
 import { PlayerAvatar } from "@/shared/components/player-avatar";
+import { Rating } from "@/shared/components/rating";
 import { useDictionary } from "@/shared/i18n";
 import { tick } from "@/shared/lib/haptics";
 import { normalizeSearch } from "@/shared/lib/search";
@@ -72,7 +73,8 @@ export function PlayerSheet({
         <span className="min-w-0 flex-1">
           <span className="block truncate font-medium">{m.name || m.email || dict.common.unknownPlayer}</span>
           <span className="tabular block text-xs text-muted-foreground">
-            {dict.common.singles} {Math.round(m.eloSingles)} · {dict.common.doubles} {Math.round(m.eloDoubles)}
+            {dict.common.singles} <Rating value={m.eloSingles} games={m.singlesGames} /> · {dict.common.doubles}{" "}
+            <Rating value={m.eloDoubles} games={m.doublesGames} />
           </span>
         </span>
         {value === m.id && <Check className="size-5 text-primary" />}

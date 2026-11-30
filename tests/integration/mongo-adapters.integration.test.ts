@@ -126,6 +126,11 @@ describe("clubs, games, players", () => {
     expect(await games.listByPlayer(a!.id)).toHaveLength(2);
     expect(await games.listShared(a!.id, b!.id)).toHaveLength(1);
     expect((await new PrismaClubRepository(db).countGames(club.id))).toBe(3);
+    await users.setClub(a!.id, club.id);
+    const d = await users.create({ name: "D", provider: "password", providerId: "g-D" });
+    await games.create({ ...base, type: "DOUBLES", team1PlayerIds: [a!.id, b!.id], team2PlayerIds: [c!.id, d.id], playedAt: day(4) });
+    const [member] = (await new PrismaClubRepository(db).findWithMembers(club.id))!.members;
+    expect(member).toMatchObject({ id: a!.id, singlesGames: 2, doublesGames: 1 });
     const players = await new PrismaPlayerDirectory(db).findPlayers([a!.id, b!.id, "nope"]);
     expect(players.map((p) => p.name).sort()).toEqual(["A", "B"]);
   });

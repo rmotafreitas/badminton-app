@@ -7,6 +7,7 @@ import { FormDots, GameRow, myGamesQuery, playerGamesQuery, playerStats, ratingH
 import { ProfileRallyCard } from "@/features/rally";
 import { Page } from "@/shared/components/page-header";
 import { PlayerAvatar } from "@/shared/components/player-avatar";
+import { Rating } from "@/shared/components/rating";
 import { useDictionary, useLanguage } from "@/shared/i18n";
 import { fmt } from "@/shared/i18n/ui";
 import { formatDate } from "@/shared/lib/format";
@@ -105,8 +106,9 @@ export function ProfilePage({ userId, viewer }: { userId: string; viewer: Sessio
       <Header profile={p} isMe={isMe} onEdit={() => setEditing(true)} />
 
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-        <Metric label={dict.dashboard.singlesRating} value={Math.round(p.eloSingles)} />
-        <Metric label={dict.dashboard.doublesRating} value={Math.round(p.eloDoubles)} />
+        {/* The rating history has every game that moved the rating, also ones the viewer can't see. */}
+        <Metric label={dict.dashboard.singlesRating} value={<Rating value={p.eloSingles} games={history.data?.singles.length} />} />
+        <Metric label={dict.dashboard.doublesRating} value={<Rating value={p.eloDoubles} games={history.data?.doubles.length} />} />
         <Metric label={dict.common.games} value={stats?.total ?? "—"} hint={stats ? fmt(dict.games.record, { w: stats.wins, l: stats.losses }) : undefined} />
         <Metric label={dict.common.winRate} value={stats ? `${stats.winRate}%` : "—"} hint={stats ? `${dict.profile.best}: ${stats.bestStreak}` : undefined} />
       </div>

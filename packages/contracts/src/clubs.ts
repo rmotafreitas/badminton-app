@@ -20,6 +20,9 @@ export const ClubMemberSchema = z.object({
   photoUrl: ImageUrlSchema,
   eloSingles: z.number(),
   eloDoubles: z.number(),
+  /** Games played of each type; 0 = the rating is the untouched default (provisional, not ranked). */
+  singlesGames: z.number().int(),
+  doublesGames: z.number().int(),
   joinedAt: IsoDateTime,
 });
 export type ClubMember = z.infer<typeof ClubMemberSchema>;

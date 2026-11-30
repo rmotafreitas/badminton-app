@@ -11,6 +11,7 @@ import { clubGamesQuery, FormDots, GameFormDialog, GameRow, myGamesQuery, player
 import { trainingReviewsQuery } from "@/features/training";
 import { Page, PageHeader } from "@/shared/components/page-header";
 import { PlayerAvatar } from "@/shared/components/player-avatar";
+import { isRanked, Rating } from "@/shared/components/rating";
 import { useDictionary, useLanguage } from "@/shared/i18n";
 import { fmt } from "@/shared/i18n/ui";
 import { localDay, startOfWeek } from "@/shared/lib/format";
@@ -97,7 +98,11 @@ function ClubCard({ clubId, viewerId }: { clubId: string; viewerId: string }) {
   const dict = useDictionary().ui;
   const { api } = useAppContext();
   const club = useQuery(clubQuery(api, clubId));
-  const top = useMemo(() => [...(club.data?.members ?? [])].sort((a, b) => b.eloSingles - a.eloSingles).slice(0, 5), [club.data]);
+  // Only players with a singles game are ranked: a 200 nobody has played for says nothing.
+  const top = useMemo(
+    () => (club.data?.members ?? []).filter((m) => isRanked(m.singlesGames)).sort((a, b) => b.eloSingles - a.eloSingles).slice(0, 5),
+    [club.data],
+  );
   if (!club.data) return <Skeleton className="h-80 rounded-xl" />;
   return (
     <Card className="gap-0 overflow-hidden pt-0">
@@ -124,6 +129,7 @@ function ClubCard({ clubId, viewerId }: { clubId: string; viewerId: string }) {
       </CardHeader>
       <CardContent className="space-y-2">
         <p className="text-xs font-medium tracking-wide text-muted-foreground uppercase">{dict.dashboard.topPlayers}</p>
+        {top.length === 0 && <p className="px-2 py-1.5 text-sm text-muted-foreground">{dict.dashboard.noRankedPlayers}</p>}
         <ol className="space-y-1">
           {top.map((m, i) => (
             <li key={m.id}>
@@ -208,8 +214,13 @@ export function DashboardPage({ user }: { user: SessionUser }) {
       <InstallCard />
 
       <div className="grid grid-cols-2 gap-3 md:gap-4 lg:grid-cols-4">
-        <StatCard label={dict.dashboard.singlesRating} value={Math.round(user.eloSingles)} icon={<Trophy />} accent="bg-gold/20 text-gold-foreground dark:text-gold" />
-        <StatCard label={dict.dashboard.doublesRating} value={Math.round(user.eloDoubles)} icon={<Users />} />
+        <StatCard
+          label={dict.dashboard.singlesRating}
+          value={<Rating value={user.eloSingles} games={stats?.byType.SINGLES.total} />}
+          icon={<Trophy />}
+          accent="bg-gold/20 text-gold-foreground dark:text-gold"
+        />
+        <StatCard label={dict.dashboard.doublesRating} value={<Rating value={user.eloDoubles} games={stats?.byType.DOUBLES.total} />} icon={<Users />} />
         <StatCard
           label={dict.dashboard.played}
           value={stats?.total ?? 0}
