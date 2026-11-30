@@ -1,3 +1,18 @@
+import {
+  AnchorIcon,
+  ArrowsClockwiseIcon,
+  BarbellIcon,
+  ButterflyIcon,
+  HourglassIcon,
+  type Icon,
+  LightningIcon,
+  MoonStarsIcon,
+  RocketLaunchIcon,
+  SunHorizonIcon,
+  SwordIcon,
+  TargetIcon,
+  UsersThreeIcon,
+} from "@phosphor-icons/react";
 import type { PlayerType } from "@bb/contracts";
 
 /** Each player type's colours, like Wrapped's colour per mood: the image's background when there's no cover photo. */
@@ -14,4 +29,20 @@ export const TYPE_GRADIENTS: Record<PlayerType, [string, string, string]> = {
   nightOwl: ["#0f0c29", "#302b63", "#4c3a8f"],
   earlyBird: ["#f97316", "#fb7185", "#fcd34d"],
   steady: ["#0a5a33", "#15803d", "#34a853"],
+};
+
+/** Each player type's icon: big and faint behind the headline, small next to it. */
+export const TYPE_ICONS: Record<PlayerType, Icon> = {
+  comebackKid: ArrowsClockwiseIcon,
+  clutch: LightningIcon,
+  giantSlayer: SwordIcon,
+  risingStar: RocketLaunchIcon,
+  marathoner: HourglassIcon,
+  ironPlayer: BarbellIcon,
+  socialButterfly: ButterflyIcon,
+  doublesMaestro: UsersThreeIcon,
+  singlesSpecialist: TargetIcon,
+  nightOwl: MoonStarsIcon,
+  earlyBird: SunHorizonIcon,
+  steady: AnchorIcon,
 };

@@ -1,11 +1,12 @@
 import type { Profile, SessionUser } from "@bb/contracts";
 import { useQuery } from "@tanstack/react-query";
-import { CalendarDays, Mail, Pencil, Phone, Swords, Trophy } from "lucide-react";
+import { CalendarDotsIcon, ChartBarIcon, ChartLineUpIcon, EnvelopeSimpleIcon, type Icon, ListChecksIcon, PencilSimpleIcon, PercentIcon, PhoneIcon, RacquetIcon, SwordIcon, TrophyIcon, UserIcon, UsersIcon } from "@phosphor-icons/react";
 import { lazy, type ReactNode, Suspense, useMemo, useState } from "react";
 import { useAppContext } from "@/app/context";
 import { BadgesCard, FormDots, GameRow, myGamesQuery, playerGamesQuery, playerStats, ratingHistoryQuery, sharedGamesQuery } from "@/features/games";
 import { ProfileRallyCard } from "@/features/rally";
 import { RecapsList } from "@/features/recap";
+import { TitleIcon } from "@/shared/components/icons";
 import { Page } from "@/shared/components/page-header";
 import { PlayerAvatar } from "@/shared/components/player-avatar";
 import { Rating } from "@/shared/components/rating";
@@ -26,10 +27,15 @@ import { EditProfileDialog } from "./edit-profile-dialog";
 const RatingChart = lazy(() => import("./charts").then((m) => ({ default: m.RatingChart })));
 const MonthlyChart = lazy(() => import("./charts").then((m) => ({ default: m.MonthlyChart })));
 
-function Metric({ label, value, hint }: { label: string; value: ReactNode; hint?: ReactNode }) {
+function Metric({ label, value, hint, icon: Glyph }: { label: string; value: ReactNode; hint?: ReactNode; icon: Icon }) {
   return (
     <div className="rounded-xl border bg-card p-4">
-      <div className="text-xs font-medium tracking-wide text-muted-foreground uppercase">{label}</div>
+      <div className="flex items-center gap-2 text-xs font-medium tracking-wide text-muted-foreground uppercase">
+        <span className="flex size-7 items-center justify-center rounded-md bg-primary/10 text-primary">
+          <Glyph weight="duotone" className="size-4" />
+        </span>
+        <span className="truncate">{label}</span>
+      </div>
       <div className="tabular mt-1 text-2xl font-semibold tracking-tight">{value}</div>
       {hint && <div className="mt-1 text-xs text-muted-foreground">{hint}</div>}
     </div>
@@ -60,23 +66,23 @@ function Header({ profile, isMe, onEdit }: { profile: Profile; isMe: boolean; on
           {profile.bio && <p className="max-w-2xl text-muted-foreground">{profile.bio}</p>}
           <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted-foreground">
             <span className="flex items-center gap-1.5">
-              <CalendarDays className="size-4" /> {fmt(dict.profile.memberSince, { date: formatDate(profile.memberSince, lang, { month: "long", year: "numeric" }) })}
+              <CalendarDotsIcon className="size-4" /> {fmt(dict.profile.memberSince, { date: formatDate(profile.memberSince, lang, { month: "long", year: "numeric" }) })}
             </span>
             {profile.email && (
               <span className="flex items-center gap-1.5">
-                <Mail className="size-4" /> {profile.email}
+                <EnvelopeSimpleIcon className="size-4" /> {profile.email}
               </span>
             )}
             {profile.phone && (
               <span className="flex items-center gap-1.5">
-                <Phone className="size-4" /> {profile.phone}
+                <PhoneIcon className="size-4" /> {profile.phone}
               </span>
             )}
           </div>
         </div>
         {isMe && (
           <Button variant="outline" onClick={onEdit}>
-            <Pencil /> {dict.profile.edit}
+            <PencilSimpleIcon /> {dict.profile.edit}
           </Button>
         )}
       </CardContent>
@@ -108,10 +114,10 @@ export function ProfilePage({ userId, viewer }: { userId: string; viewer: Sessio
 
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
         {/* The rating history has every game that moved the rating, also ones the viewer can't see. */}
-        <Metric label={dict.dashboard.singlesRating} value={<Rating value={p.eloSingles} games={history.data?.singles.length} />} />
-        <Metric label={dict.dashboard.doublesRating} value={<Rating value={p.eloDoubles} games={history.data?.doubles.length} />} />
-        <Metric label={dict.common.games} value={stats?.total ?? "—"} hint={stats ? fmt(dict.games.record, { w: stats.wins, l: stats.losses }) : undefined} />
-        <Metric label={dict.common.winRate} value={stats ? `${stats.winRate}%` : "—"} hint={stats ? `${dict.profile.best}: ${stats.bestStreak}` : undefined} />
+        <Metric icon={UserIcon} label={dict.dashboard.singlesRating} value={<Rating value={p.eloSingles} games={history.data?.singles.length} />} />
+        <Metric icon={UsersIcon} label={dict.dashboard.doublesRating} value={<Rating value={p.eloDoubles} games={history.data?.doubles.length} />} />
+        <Metric icon={RacquetIcon} label={dict.common.games} value={stats?.total ?? "—"} hint={stats ? fmt(dict.games.record, { w: stats.wins, l: stats.losses }) : undefined} />
+        <Metric icon={PercentIcon} label={dict.common.winRate} value={stats ? `${stats.winRate}%` : "—"} hint={stats ? `${dict.profile.best}: ${stats.bestStreak}` : undefined} />
       </div>
 
       <Tabs defaultValue="overview" className="gap-4">
@@ -127,7 +133,7 @@ export function ProfilePage({ userId, viewer }: { userId: string; viewer: Sessio
             <Empty className="border">
               <EmptyHeader>
                 <EmptyMedia variant="icon">
-                  <Trophy />
+                  <TrophyIcon />
                 </EmptyMedia>
                 <EmptyTitle>{dict.profile.noStats}</EmptyTitle>
               </EmptyHeader>
@@ -136,7 +142,9 @@ export function ProfilePage({ userId, viewer }: { userId: string; viewer: Sessio
             <>
               <Card>
                 <CardHeader>
-                  <CardTitle>{dict.profile.ratingHistory}</CardTitle>
+                  <CardTitle className="flex items-center gap-2">
+                    <TitleIcon icon={ChartLineUpIcon} /> {dict.profile.ratingHistory}
+                  </CardTitle>
                 </CardHeader>
                 <CardContent>
                   <Suspense fallback={<Skeleton className="h-64" />}>{history.data ? <RatingChart history={history.data} /> : <Skeleton className="h-64" />}</Suspense>
@@ -145,7 +153,9 @@ export function ProfilePage({ userId, viewer }: { userId: string; viewer: Sessio
               <div className="grid gap-4 lg:grid-cols-3">
                 <Card className="lg:col-span-2">
                   <CardHeader>
-                    <CardTitle>{dict.profile.monthly}</CardTitle>
+                    <CardTitle className="flex items-center gap-2">
+                    <TitleIcon icon={ChartBarIcon} /> {dict.profile.monthly}
+                  </CardTitle>
                   </CardHeader>
                   <CardContent>
                     <Suspense fallback={<Skeleton className="h-52" />}>{stats ? <MonthlyChart monthly={stats.monthly} /> : <Skeleton className="h-52" />}</Suspense>
@@ -153,7 +163,9 @@ export function ProfilePage({ userId, viewer }: { userId: string; viewer: Sessio
                 </Card>
                 <Card>
                   <CardHeader>
-                    <CardTitle>{dict.profile.results}</CardTitle>
+                    <CardTitle className="flex items-center gap-2">
+                    <TitleIcon icon={ListChecksIcon} /> {dict.profile.results}
+                  </CardTitle>
                     <CardDescription>{dict.profile.form}</CardDescription>
                   </CardHeader>
                   <CardContent className="space-y-5">
@@ -217,7 +229,7 @@ export function ProfilePage({ userId, viewer }: { userId: string; viewer: Sessio
                         <span className="text-loss">{h2h.losses}</span>
                       </div>
                       <div className="mt-1 flex items-center justify-center gap-1 text-xs text-muted-foreground">
-                        <Swords className="size-3" /> {h2h.total} {dict.common.games.toLowerCase()}
+                        <SwordIcon className="size-3" /> {h2h.total} {dict.common.games.toLowerCase()}
                       </div>
                     </div>
                     <div className="flex flex-col items-center gap-2">
@@ -238,7 +250,7 @@ export function ProfilePage({ userId, viewer }: { userId: string; viewer: Sessio
               <Empty className="border">
                 <EmptyHeader>
                   <EmptyMedia variant="icon">
-                    <Swords />
+                    <SwordIcon />
                   </EmptyMedia>
                   <EmptyTitle>{dict.profile.headToHead}</EmptyTitle>
                   <EmptyDescription>{dict.profile.headToHeadEmpty}</EmptyDescription>

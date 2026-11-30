@@ -1,6 +1,6 @@
 import type { SessionUser } from "@bb/contracts";
 import { Link, useRouterState } from "@tanstack/react-router";
-import { Activity, Building2, CalendarCheck, Database, FileCheck2, FileSignature, Home, Trophy, UserRound, Users, Video, WifiOff } from "lucide-react";
+import { BuildingsIcon, CalendarCheckIcon, CertificateIcon, DatabaseIcon, HouseIcon, PulseIcon, SignatureIcon, TrophyIcon, UserIcon, UsersIcon, VideoCameraIcon, WifiSlashIcon } from "@phosphor-icons/react";
 import type { ReactNode } from "react";
 import { hasRole, isStaff } from "@/features/auth";
 import { BadgeToasts } from "@/features/games";
@@ -29,34 +29,34 @@ import { AccountMenu } from "./account-menu";
 import { useCloseOnNavigate } from "@/shared/hooks/use-close-on-navigate";
 import { QuickActionsMenu, QuickActionsSheet } from "./quick-actions";
 
-type NavItem = { to: string; label: string; icon: typeof Home; exact?: boolean };
+type NavItem = { to: string; label: string; icon: typeof HouseIcon; exact?: boolean };
 
 function useNav(user: SessionUser) {
   const nav = useDictionary().ui.nav;
   const groups: { label: string; items: NavItem[] }[] = [
-    { label: nav.overview, items: [{ to: "/dashboard", label: nav.dashboard, icon: Home }] },
+    { label: nav.overview, items: [{ to: "/dashboard", label: nav.dashboard, icon: HouseIcon }] },
     {
       label: nav.play,
       items: [
-        { to: "/games", label: nav.games, icon: Trophy },
-        { to: "/analysis", label: nav.analysis, icon: Video },
-        { to: "/training-review", label: nav.training, icon: CalendarCheck },
+        { to: "/games", label: nav.games, icon: TrophyIcon },
+        { to: "/analysis", label: nav.analysis, icon: VideoCameraIcon },
+        { to: "/training-review", label: nav.training, icon: CalendarCheckIcon },
       ],
     },
     {
       label: nav.club,
       items: [
-        { to: "/users", label: nav.members, icon: Users },
-        ...(hasRole(user, "SYSTEM_ADMIN") ? [{ to: "/clubs", label: nav.clubs, icon: Building2 }] : []),
-        ...(user.clubId && hasRole(user, "SYSTEM_ADMIN", "CLUB_ADMIN") ? [{ to: "/club-registrations", label: nav.registrations, icon: FileCheck2 }] : []),
-        ...(isStaff(user) ? [{ to: "/data", label: nav.data, icon: Database }] : []),
+        { to: "/users", label: nav.members, icon: UsersIcon },
+        ...(hasRole(user, "SYSTEM_ADMIN") ? [{ to: "/clubs", label: nav.clubs, icon: BuildingsIcon }] : []),
+        ...(user.clubId && hasRole(user, "SYSTEM_ADMIN", "CLUB_ADMIN") ? [{ to: "/club-registrations", label: nav.registrations, icon: CertificateIcon }] : []),
+        ...(isStaff(user) ? [{ to: "/data", label: nav.data, icon: DatabaseIcon }] : []),
       ],
     },
     {
       label: nav.me,
       items: [
-        { to: "/profile", label: nav.profile, icon: UserRound, exact: true },
-        ...(user.clubId ? [{ to: "/registration", label: nav.registration, icon: FileSignature }] : []),
+        { to: "/profile", label: nav.profile, icon: UserIcon, exact: true },
+        ...(user.clubId ? [{ to: "/registration", label: nav.registration, icon: SignatureIcon }] : []),
       ],
     },
   ];
@@ -99,10 +99,10 @@ function BottomTabs() {
   const nav = useDictionary().ui.nav;
   const isActive = useIsActive();
   const tabs: NavItem[] = [
-    { to: "/dashboard", label: nav.dashboard, icon: Home },
-    { to: "/games", label: nav.games, icon: Trophy },
-    { to: "/analysis", label: nav.analysisShort, icon: Video },
-    { to: "/profile", label: nav.profile, icon: UserRound, exact: true },
+    { to: "/dashboard", label: nav.dashboard, icon: HouseIcon },
+    { to: "/games", label: nav.games, icon: TrophyIcon },
+    { to: "/analysis", label: nav.analysisShort, icon: VideoCameraIcon },
+    { to: "/profile", label: nav.profile, icon: UserIcon, exact: true },
   ];
   const [first, second, ...rest] = tabs;
   const tab = (item: NavItem) => (
@@ -140,7 +140,7 @@ function OfflineBanner() {
   if (online) return null;
   return (
     <div role="status" className="flex items-center justify-center gap-2 border-b bg-amber-500/15 px-4 py-2 text-sm text-amber-900 dark:text-amber-200">
-      <WifiOff className="size-4" /> {dict.errors.offline}
+      <WifiSlashIcon className="size-4" /> {dict.errors.offline}
     </div>
   );
 }
@@ -187,7 +187,7 @@ export function AppShell({ user, children }: { user: SessionUser; children: Reac
           <div className="flex h-14 items-center gap-2 px-3 short:h-11 lg:px-4">
             <SidebarTrigger className="-ml-1" />
             <Separator orientation="vertical" className="mr-1 data-[orientation=vertical]:h-4" />
-            <Activity className="size-4 text-primary lg:hidden" aria-hidden />
+            <PulseIcon className="size-4 text-primary lg:hidden" aria-hidden />
             <span className="text-sm font-medium lg:hidden">Badminton Buddy</span>
             <div className="ml-auto flex items-center gap-2">
               <div className="hidden lg:block">

@@ -1,7 +1,7 @@
 import type { Game, SessionUser } from "@bb/contracts";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { ArrowLeft, Pencil, Trash2, Trophy } from "lucide-react";
+import { ArrowLeftIcon, PencilSimpleIcon, TrashIcon, TrophyIcon } from "@phosphor-icons/react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { useAppContext } from "@/app/context";
@@ -52,7 +52,7 @@ function TeamColumn({ game, side }: { game: Game; side: "team1" | "team2" }) {
       </div>
       {won && (
         <Badge className="gap-1 bg-gold/20 text-gold-foreground hover:bg-gold/20 dark:text-gold">
-          <Trophy className="size-3" /> {dict.games.winner}
+          <TrophyIcon className="size-3" /> {dict.games.winner}
         </Badge>
       )}
     </div>
@@ -84,18 +84,18 @@ export function GameDetailPage({ gameId, user, slot }: { gameId: string; user: S
       <div className="flex items-center justify-between gap-2">
         <Button variant="ghost" size="sm" asChild className="-ml-2">
           <Link to="/games">
-            <ArrowLeft /> {dict.games.title}
+            <ArrowLeftIcon /> {dict.games.title}
           </Link>
         </Button>
         {canChange && (
           <div className="flex gap-2">
             <Button variant="outline" size="sm" onClick={() => setEditing(true)}>
-              <Pencil /> {dict.common.edit}
+              <PencilSimpleIcon /> {dict.common.edit}
             </Button>
             <AlertDialog>
               <AlertDialogTrigger asChild>
                 <Button variant="outline" size="sm" className="text-destructive hover:text-destructive">
-                  <Trash2 /> {dict.common.delete}
+                  <TrashIcon /> {dict.common.delete}
                 </Button>
               </AlertDialogTrigger>
               <AlertDialogContent>

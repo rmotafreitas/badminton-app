@@ -1,12 +1,51 @@
 import type { GamePlayer, Recap, RecapGameRef, SessionUser } from "@bb/contracts";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { Download, Share2 } from "lucide-react";
+import {
+  ArrowsClockwiseIcon,
+  ArrowsLeftRightIcon,
+  BarbellIcon,
+  BuildingsIcon,
+  CalendarBlankIcon,
+  CalendarCheckIcon,
+  CalendarDotsIcon,
+  CalendarStarIcon,
+  ChartBarIcon,
+  ChartLineUpIcon,
+  ChartPieIcon,
+  ClockIcon,
+  CrownIcon,
+  DownloadSimpleIcon,
+  FireIcon,
+  GaugeIcon,
+  HourglassIcon,
+  type Icon,
+  LightningIcon,
+  MedalIcon,
+  MountainsIcon,
+  PercentIcon,
+  PulseIcon,
+  RacquetIcon,
+  ScalesIcon,
+  ShareNetworkIcon,
+  SneakerMoveIcon,
+  SpeedometerIcon,
+  StackIcon,
+  StarIcon,
+  SwordIcon,
+  TargetIcon,
+  TrophyIcon,
+  UserIcon,
+  UsersIcon,
+  UsersThreeIcon,
+  VideoCameraIcon,
+} from "@phosphor-icons/react";
 import { type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { useAppContext } from "@/app/context";
-import { myGamesQuery } from "@/features/games";
+import { BADGE_ICONS, myGamesQuery } from "@/features/games";
 import { profileRallyQuery } from "@/features/rally";
+import { TitleIcon } from "@/shared/components/icons";
 import { Page, PageHeader } from "@/shared/components/page-header";
 import { PlayerAvatar } from "@/shared/components/player-avatar";
 import { useDictionary, useLanguage } from "@/shared/i18n";
@@ -43,25 +82,42 @@ function ScaledCard({ children }: { children: ReactNode }) {
   );
 }
 
-function Stat({ label, value, hint }: { label: string; value: ReactNode; hint?: ReactNode }) {
+function Stat({ label, value, hint, icon: Glyph }: { label: string; value: ReactNode; hint?: ReactNode; icon?: Icon }) {
   return (
     <div className="rounded-xl border bg-card p-3">
-      <div className="text-xs text-muted-foreground">{label}</div>
+      <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
+        {Glyph && <Glyph weight="duotone" className="size-4 shrink-0 text-primary" />}
+        <span className="truncate">{label}</span>
+      </div>
       <div className="tabular mt-0.5 text-xl font-semibold tracking-tight">{value}</div>
       {hint && <div className="mt-0.5 text-xs text-muted-foreground">{hint}</div>}
     </div>
   );
 }
 
-function Section({ title, children }: { title: string; children: ReactNode }) {
+function Section({ title, icon, children }: { title: string; icon: Icon; children: ReactNode }) {
   return (
     <Card className="gap-3">
       <CardHeader>
-        <CardTitle>{title}</CardTitle>
+        <CardTitle className="flex items-center gap-2">
+          <TitleIcon icon={icon} /> {title}
+        </CardTitle>
       </CardHeader>
       <CardContent>{children}</CardContent>
     </Card>
   );
+}
+
+const FEATURED_ICONS: Record<NonNullable<Recap["featured"]>["kind"], Icon> = {
+  upset: SwordIcon,
+  comeback: ArrowsClockwiseIcon,
+  longest: HourglassIcon,
+  closest: TargetIcon,
+  streak: FireIcon,
+};
+function FeaturedGlyph({ kind }: { kind: NonNullable<Recap["featured"]>["kind"] }) {
+  const Glyph = FEATURED_ICONS[kind];
+  return <Glyph weight="duotone" className="size-4 shrink-0 text-primary" />;
 }
 
 const score = (g: Pick<RecapGameRef, "sets">) => g.sets.map(([a, b]) => `${a}–${b}`).join(", ");
@@ -120,30 +176,30 @@ function Details({ recap, dict, lang }: { recap: Recap; dict: ReturnType<typeof 
 
   return (
     <div className="space-y-4">
-      <Section title={t.sections.you}>
+      <Section title={t.sections.you} icon={ChartBarIcon}>
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-          <Stat label={s.games} value={recap.totals.games} hint={`${recap.totals.wins}–${recap.totals.losses}`} />
-          <Stat label={s.winRate} value={`${recap.totals.winRate}%`} />
-          <Stat label={s.days} value={recap.totals.daysPlayed} />
-          <Stat label={s.streak} value={recap.totals.bestStreak} />
-          <Stat label={s.points} value={`${recap.totals.pointsFor}–${recap.totals.pointsAgainst}`} />
-          <Stat label={s.sets} value={`${recap.totals.setsWon}–${recap.totals.setsLost}`} />
-          <Stat label={s.margin} value={recap.totals.avgWinMargin ?? "—"} />
+          <Stat icon={RacquetIcon} label={s.games} value={recap.totals.games} hint={`${recap.totals.wins}–${recap.totals.losses}`} />
+          <Stat icon={PercentIcon} label={s.winRate} value={`${recap.totals.winRate}%`} />
+          <Stat icon={CalendarCheckIcon} label={s.days} value={recap.totals.daysPlayed} />
+          <Stat icon={FireIcon} label={s.streak} value={recap.totals.bestStreak} />
+          <Stat icon={TargetIcon} label={s.points} value={`${recap.totals.pointsFor}–${recap.totals.pointsAgainst}`} />
+          <Stat icon={StackIcon} label={s.sets} value={`${recap.totals.setsWon}–${recap.totals.setsLost}`} />
+          <Stat icon={ScalesIcon} label={s.margin} value={recap.totals.avgWinMargin ?? "—"} />
           {(["singles", "doubles"] as const).map((type) => {
             const move = recap.rating[type];
-            return move ? <Stat key={type} label={`${t.rating} · ${type === "singles" ? dict.common.singles : dict.common.doubles}`} value={`${move.from} → ${move.to}`} hint={signed(move.to - move.from)} /> : null;
+            return move ? <Stat key={type} icon={ChartLineUpIcon} label={`${t.rating} · ${type === "singles" ? dict.common.singles : dict.common.doubles}`} value={`${move.from} → ${move.to}`} hint={signed(move.to - move.from)} /> : null;
           })}
-          {recap.peakRating !== null && recap.period.kind === "year" && <Stat label={t.peakRating} value={recap.peakRating} />}
-          {recap.bestMonth !== null && <Stat label={t.bestMonth} value={new Date(2024, recap.bestMonth - 1, 1).toLocaleDateString(lang, { month: "long" })} />}
+          {recap.peakRating !== null && recap.period.kind === "year" && <Stat icon={MountainsIcon} label={t.peakRating} value={recap.peakRating} />}
+          {recap.bestMonth !== null && <Stat icon={CalendarStarIcon} label={t.bestMonth} value={new Date(2024, recap.bestMonth - 1, 1).toLocaleDateString(lang, { month: "long" })} />}
         </div>
       </Section>
 
       {(recap.bestWin || recap.featured || recap.longestGame || recap.closestGame) && (
-        <Section title={t.sections.highlights}>
+        <Section title={t.sections.highlights} icon={StarIcon}>
           <ul className="divide-y text-sm">
             {recap.bestWin && (
               <li className="flex justify-between gap-3 py-2">
-                <span className="text-muted-foreground">{t.bestWin}</span>
+                <span className="flex items-center gap-1.5 text-muted-foreground"><StarIcon weight="duotone" className="size-4 shrink-0 text-primary" />{t.bestWin}</span>
                 <span className="text-right">
                   {fmt(t.vs, { names: names(recap.bestWin.opponentIds) })} · {score(recap.bestWin)} · {fmt(t.ratingGain, { n: recap.bestWin.gain })}
                 </span>
@@ -151,7 +207,7 @@ function Details({ recap, dict, lang }: { recap: Recap; dict: ReturnType<typeof 
             )}
             {recap.featured && (
               <li className="flex justify-between gap-3 py-2">
-                <span className="text-muted-foreground">{t.featured[recap.featured.kind]}</span>
+                <span className="flex items-center gap-1.5 text-muted-foreground"><FeaturedGlyph kind={recap.featured.kind} />{t.featured[recap.featured.kind]}</span>
                 <span className="text-right">
                   {"game" in recap.featured && `${fmt(t.vs, { names: names(recap.featured.game.opponentIds) })} · `}
                   {fmt(t.featuredValue[recap.featured.kind], { n: recap.featured.value })}
@@ -160,7 +216,7 @@ function Details({ recap, dict, lang }: { recap: Recap; dict: ReturnType<typeof 
             )}
             {recap.longestGame && (
               <li className="flex justify-between gap-3 py-2">
-                <span className="text-muted-foreground">{t.featured.longest}</span>
+                <span className="flex items-center gap-1.5 text-muted-foreground"><HourglassIcon weight="duotone" className="size-4 shrink-0 text-primary" />{t.featured.longest}</span>
                 <span className="text-right">
                   {fmt(t.vs, { names: names(recap.longestGame.opponentIds) })} · {score(recap.longestGame)}
                 </span>
@@ -168,7 +224,7 @@ function Details({ recap, dict, lang }: { recap: Recap; dict: ReturnType<typeof 
             )}
             {recap.closestGame && (
               <li className="flex justify-between gap-3 py-2">
-                <span className="text-muted-foreground">{t.featured.closest}</span>
+                <span className="flex items-center gap-1.5 text-muted-foreground"><TargetIcon weight="duotone" className="size-4 shrink-0 text-primary" />{t.featured.closest}</span>
                 <span className="text-right">
                   {fmt(t.vs, { names: names(recap.closestGame.opponentIds) })} · {score(recap.closestGame)}
                 </span>
@@ -179,7 +235,7 @@ function Details({ recap, dict, lang }: { recap: Recap; dict: ReturnType<typeof 
       )}
 
       {(recap.partners.length > 0 || recap.rivals.length > 0) && (
-        <Section title={t.sections.people}>
+        <Section title={t.sections.people} icon={UsersThreeIcon}>
           <div className="grid gap-4 sm:grid-cols-2">
             {(
               [
@@ -205,10 +261,10 @@ function Details({ recap, dict, lang }: { recap: Recap; dict: ReturnType<typeof 
       )}
 
       {recap.totals.games > 0 && (
-        <Section title={t.sections.when}>
+        <Section title={t.sections.when} icon={CalendarDotsIcon}>
           <div className="mb-4 grid grid-cols-2 gap-2">
-            <Stat label={s.favouriteDay} value={weekday ? weekday.charAt(0).toLocaleUpperCase() + weekday.slice(1) : "—"} />
-            <Stat label={s.timeOfDay} value={recap.when.timeOfDay ? t.timesOfDay[recap.when.timeOfDay] : "—"} />
+            <Stat icon={CalendarBlankIcon} label={s.favouriteDay} value={weekday ? weekday.charAt(0).toLocaleUpperCase() + weekday.slice(1) : "—"} />
+            <Stat icon={ClockIcon} label={s.timeOfDay} value={recap.when.timeOfDay ? t.timesOfDay[recap.when.timeOfDay] : "—"} />
           </div>
           <div className="flex h-24 items-end gap-2">
             {recap.when.byWeekday.map((n, i) => (
@@ -222,13 +278,14 @@ function Details({ recap, dict, lang }: { recap: Recap; dict: ReturnType<typeof 
       )}
 
       {club && recap.club && (
-        <Section title={`${t.sections.club} · ${recap.club.name}`}>
+        <Section title={`${t.sections.club} · ${recap.club.name}`} icon={BuildingsIcon}>
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
             {(["singles", "doubles"] as const).map((type) => {
               const rank = club.ranks[type];
               return rank ? (
                 <Stat
                   key={type}
+                  icon={type === "singles" ? UserIcon : UsersIcon}
                   label={type === "singles" ? t.singlesRank : t.doublesRank}
                   value={fmt(t.rankOf, { rank: rank.rank, of: rank.of })}
                   hint={rank.change ? `${rank.change > 0 ? "▲" : "▼"} ${Math.abs(rank.change)}` : undefined}
@@ -237,7 +294,7 @@ function Details({ recap, dict, lang }: { recap: Recap; dict: ReturnType<typeof 
             })}
             {club.activity && (
               <Stat
-                label={s.activity}
+                icon={PulseIcon} label={s.activity}
                 value={
                   club.activity.of >= 10
                     ? fmt(t.topPercent, { n: Math.max(1, Math.ceil((club.activity.rank / club.activity.of) * 100)) })
@@ -245,13 +302,13 @@ function Details({ recap, dict, lang }: { recap: Recap; dict: ReturnType<typeof 
                 }
               />
             )}
-            <Stat label={s.share} value={club.share.total ? `${Math.round((club.share.mine / club.share.total) * 100)}%` : "—"} hint={`${club.share.mine}/${club.share.total}`} />
-            <Stat label={s.clubGames} value={club.totals.games} />
-            <Stat label={s.activePlayers} value={club.totals.activePlayers} />
-            {club.mostActive && <Stat label={s.mostActive} value={name(club.mostActive.id)} hint={club.mostActive.games === 1 ? s.gameOne : fmt(s.gameMany, { n: club.mostActive.games })} />}
+            <Stat icon={ChartPieIcon} label={s.share} value={club.share.total ? `${Math.round((club.share.mine / club.share.total) * 100)}%` : "—"} hint={`${club.share.mine}/${club.share.total}`} />
+            <Stat icon={RacquetIcon} label={s.clubGames} value={club.totals.games} />
+            <Stat icon={UsersIcon} label={s.activePlayers} value={club.totals.activePlayers} />
+            {club.mostActive && <Stat icon={CrownIcon} label={s.mostActive} value={name(club.mostActive.id)} hint={club.mostActive.games === 1 ? s.gameOne : fmt(s.gameMany, { n: club.mostActive.games })} />}
             {club.biggestUpset && (
               <Stat
-                label={t.featured.upset}
+                icon={SwordIcon} label={t.featured.upset}
                 value={`${names(club.biggestUpset.winnerIds)}`}
                 hint={`${fmt(t.vs, { names: names(club.biggestUpset.loserIds) })} · +${club.biggestUpset.gap}`}
               />
@@ -261,41 +318,45 @@ function Details({ recap, dict, lang }: { recap: Recap; dict: ReturnType<typeof 
       )}
 
       {recap.training.sessions > 0 && (
-        <Section title={t.sections.training}>
+        <Section title={t.sections.training} icon={BarbellIcon}>
           <div className="grid grid-cols-2 gap-2">
-            <Stat label={s.sessions} value={recap.training.sessions} />
-            <Stat label={s.effort} value={recap.training.avgEffort === null ? "—" : `${recap.training.avgEffort}/10`} />
+            <Stat icon={BarbellIcon} label={s.sessions} value={recap.training.sessions} />
+            <Stat icon={GaugeIcon} label={s.effort} value={recap.training.avgEffort === null ? "—" : `${recap.training.avgEffort}/10`} />
           </div>
         </Section>
       )}
 
       {rallyStats && (
-        <Section title={t.sections.rally}>
+        <Section title={t.sections.rally} icon={VideoCameraIcon}>
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-            <Stat label={s.rallySessions} value={rallyStats.sessions} />
-            <Stat label={s.distance} value={`${(rallyStats.distance / 1000).toFixed(1)} km`} />
-            <Stat label={s.topSpeed} value={rallyStats.top ? `${Math.round(rallyStats.top)} km/h` : "—"} />
-            <Stat label={s.shots} value={rallyStats.shots} />
+            <Stat icon={VideoCameraIcon} label={s.rallySessions} value={rallyStats.sessions} />
+            <Stat icon={SneakerMoveIcon} label={s.distance} value={`${(rallyStats.distance / 1000).toFixed(1)} km`} />
+            <Stat icon={SpeedometerIcon} label={s.topSpeed} value={rallyStats.top ? `${Math.round(rallyStats.top)} km/h` : "—"} />
+            <Stat icon={LightningIcon} label={s.shots} value={rallyStats.shots} />
           </div>
         </Section>
       )}
 
-      <Section title={fmt(t.sections.compare, { period: periodName(previousPeriod(key), lang) })}>
+      <Section title={fmt(t.sections.compare, { period: periodName(previousPeriod(key), lang) })} icon={ArrowsLeftRightIcon}>
         <div className="grid grid-cols-3 gap-2">
-          <Stat label={s.games} value={recap.totals.games} hint={signed(recap.totals.games - recap.previous.games)} />
-          <Stat label={dict.games.won} value={recap.totals.wins} hint={signed(recap.totals.wins - recap.previous.wins)} />
-          <Stat label={s.winRate} value={`${recap.totals.winRate}%`} hint={signed(recap.totals.winRate - recap.previous.winRate)} />
+          <Stat icon={RacquetIcon} label={s.games} value={recap.totals.games} hint={signed(recap.totals.games - recap.previous.games)} />
+          <Stat icon={TrophyIcon} label={dict.games.won} value={recap.totals.wins} hint={signed(recap.totals.wins - recap.previous.wins)} />
+          <Stat icon={PercentIcon} label={s.winRate} value={`${recap.totals.winRate}%`} hint={signed(recap.totals.winRate - recap.previous.winRate)} />
         </div>
       </Section>
 
       {recap.badges.length > 0 && (
-        <Section title={t.badges}>
+        <Section title={t.badges} icon={MedalIcon}>
           <div className="flex flex-wrap gap-2">
-            {recap.badges.map((b) => (
-              <span key={`${b.id}-${b.level}`} className="rounded-full border px-3 py-1 text-sm">
-                {dict.badges.names[b.id]} · {dict.badges.tiers[b.level - 1]}
-              </span>
-            ))}
+            {recap.badges.map((b) => {
+              const Glyph = BADGE_ICONS[b.id];
+              return (
+                <span key={`${b.id}-${b.level}`} className="inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-sm">
+                  <Glyph weight="duotone" className="size-4 text-primary" />
+                  {dict.badges.names[b.id]} · {dict.badges.tiers[b.level - 1]}
+                </span>
+              );
+            })}
           </div>
         </Section>
       )}
@@ -355,7 +416,7 @@ export function RecapPage({ period, user }: { period: string; user: SessionUser 
   const title = isFinal(period) ? label : fmt(t.soFar, { period: label });
   const shareButton = (
     <Button className="h-12 w-full text-base shadow-sm" disabled={busy} onClick={share}>
-      {busy ? <Spinner /> : shareable ? <Share2 /> : <Download />}
+      {busy ? <Spinner /> : shareable ? <ShareNetworkIcon /> : <DownloadSimpleIcon />}
       {shareable ? t.share : t.download}
     </Button>
   );

@@ -1,5 +1,5 @@
 import { type CountryCode, getCountries, getCountryCallingCode, parsePhoneNumberFromString } from "libphonenumber-js/min";
-import { ChevronDown } from "lucide-react";
+import { CaretDownIcon } from "@phosphor-icons/react";
 import { useMemo } from "react";
 import { useLanguage } from "@/shared/i18n";
 import { Input } from "@/shared/ui/input";
@@ -64,7 +64,7 @@ export function PhoneField({
         >
           <span className="text-lg leading-none">{flag(country)}</span>
           <span className="tabular-nums">+{getCountryCallingCode(country)}</span>
-          <ChevronDown className="size-4 text-muted-foreground" />
+          <CaretDownIcon className="size-4 text-muted-foreground" />
         </div>
         <select
           aria-label={countryLabel}

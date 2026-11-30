@@ -1,4 +1,4 @@
-import { ZoomIn, ZoomOut } from "lucide-react";
+import { MagnifyingGlassMinusIcon, MagnifyingGlassPlusIcon } from "@phosphor-icons/react";
 import { type KeyboardEvent, type PointerEvent, useCallback, useRef, useState, type WheelEvent } from "react";
 import { useDictionary } from "@/shared/i18n";
 import {
@@ -165,7 +165,7 @@ export default function ImageCropper({ src, image, aspect, shape, title, onCance
         </div>
         <div className="space-y-3 border-t px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-6 sm:pb-4">
           <label className="flex items-center gap-3">
-            <ZoomOut className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+            <MagnifyingGlassMinusIcon className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
             <input
               type="range"
               min={1}
@@ -176,7 +176,7 @@ export default function ImageCropper({ src, image, aspect, shape, title, onCance
               onChange={(e) => update((v) => zoomBy(v, frame, image, Number(e.target.value) / v.zoom))}
               className="h-10 w-full accent-primary"
             />
-            <ZoomIn className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+            <MagnifyingGlassPlusIcon className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
           </label>
           <div className="grid grid-cols-2 gap-3">
             <Button type="button" variant="outline" className="h-12 text-base" onClick={onCancel}>

@@ -1,7 +1,7 @@
 import type { SessionUser } from "@bb/contracts";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { ArrowRight, Sparkles } from "lucide-react";
+import { ArrowRightIcon, SparkleIcon } from "@phosphor-icons/react";
 import { useMemo } from "react";
 import { useAppContext } from "@/app/context";
 import { myGamesQuery } from "@/features/games";
@@ -59,7 +59,7 @@ export function RecapCard({ user }: { user: SessionUser }) {
           style={{ background: `linear-gradient(135deg, ${from}, ${via} 55%, ${to})` }}
         >
           <div className="flex items-center justify-between gap-2">
-            <Sparkles className="size-5" />
+            <SparkleIcon weight="duotone" className="size-6" />
             {isNewRecap(year, seen, now) && <span className="rounded-full bg-white/20 px-2 py-0.5 text-[11px] font-semibold">{t.new}</span>}
           </div>
           <div className="mt-3 font-[Bricolage_Grotesque_Variable,Inter_Variable,sans-serif] text-2xl leading-tight font-extrabold">
@@ -68,7 +68,7 @@ export function RecapCard({ user }: { user: SessionUser }) {
           </div>
           <p className="mt-1 text-sm opacity-85">{t.yearHint}</p>
           <div className="mt-3 inline-flex items-center gap-1 text-sm font-semibold">
-            {t.open} <ArrowRight className="size-4" />
+            {t.open} <ArrowRightIcon className="size-4" />
           </div>
         </Link>
       )}
@@ -76,7 +76,7 @@ export function RecapCard({ user }: { user: SessionUser }) {
         <Card className="gap-3">
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
-              <Sparkles className="size-4 text-primary" />
+              <SparkleIcon weight="duotone" className="size-5 text-primary" />
               <span className="flex-1">
                 {isFinal(month, now) && isNewRecap(month, seen, now)
                   ? fmt(t.cardReady, { period: periodName(month, lang, { short: true }) })
@@ -94,7 +94,7 @@ export function RecapCard({ user }: { user: SessionUser }) {
               params={{ period: month }}
               className="inline-flex h-9 w-full items-center justify-center gap-2 rounded-md border bg-background text-sm font-medium shadow-xs hover:bg-accent"
             >
-              {t.open} <ArrowRight className="size-4" />
+              {t.open} <ArrowRightIcon className="size-4" />
             </Link>
           </CardContent>
         </Card>
@@ -127,7 +127,7 @@ export function RecapsList({ user }: { user: SessionUser }) {
     <Card className="gap-3">
       <CardHeader>
         <CardTitle className="flex items-center gap-2">
-          <Sparkles className="size-4 text-primary" /> {dict.recap.recapsTitle}
+          <SparkleIcon weight="duotone" className="size-5 text-primary" /> {dict.recap.recapsTitle}
         </CardTitle>
         <CardDescription>{dict.recap.recapsHint}</CardDescription>
       </CardHeader>

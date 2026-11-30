@@ -1,4 +1,4 @@
-import { CloudCheck, CloudUpload, Frame } from "lucide-react";
+import { CloudArrowUpIcon, CloudCheckIcon, FrameCornersIcon } from "@phosphor-icons/react";
 import type { ReactNode } from "react";
 import type { LocalSession } from "@/features/rally/sessions/manager";
 import { useDictionary } from "@/shared/i18n";
@@ -41,7 +41,7 @@ export function AnalysisBadge({ s }: { s: Pick<LocalSession, "analysis"> }) {
     case "needs-court":
       return (
         <Pill tone="warn">
-          <Frame aria-hidden />
+          <FrameCornersIcon aria-hidden />
           {t.needsCourt}
         </Pill>
       );
@@ -59,7 +59,7 @@ export function UploadBadge({ s }: { s: Pick<LocalSession, "upload"> }) {
   const tone = busy ? "busy" : u.state === "done" ? "ok" : u.state === "failed" ? "err" : u.state === "unavailable" ? "warn" : "muted";
   return (
     <Pill tone={tone}>
-      {u.state === "done" ? <CloudCheck aria-hidden /> : <CloudUpload aria-hidden />}
+      {u.state === "done" ? <CloudCheckIcon aria-hidden /> : <CloudArrowUpIcon aria-hidden />}
       {t[u.state]}
       {busy ? pct(u.progress) : ""}
     </Pill>

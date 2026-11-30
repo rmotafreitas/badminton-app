@@ -5,7 +5,7 @@
  * Controls live in a bar *below* the picture: native controls would sit on
  * top of the overlay's bottom widgets (and iOS draws them above any canvas).
  */
-import { Maximize, Pause, Play } from "lucide-react";
+import { ArrowsOutIcon, PauseIcon, PlayIcon } from "@phosphor-icons/react";
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
 import type { AnalysisResult, PlayerId } from "@/features/rally/engine/types";
 import { DEFAULT_SKIN, renderOverlay, type OverlaySkin } from "@/features/rally/overlay/renderer";
@@ -211,7 +211,7 @@ export const OverlayPlayer = forwardRef<OverlayPlayerHandle, Props>(function Ove
           aria-label={playing ? controlLabels.pause : controlLabels.play}
           className="w-9 h-9 flex items-center justify-center rounded-full hover:bg-white/15"
         >
-          {playing ? <Pause className="size-5 fill-current" aria-hidden /> : <Play className="size-5 fill-current" aria-hidden />}
+          {playing ? <PauseIcon className="size-5 fill-current" aria-hidden /> : <PlayIcon className="size-5 fill-current" aria-hidden />}
         </button>
         <div className="flex-1 min-w-0 flex flex-col justify-center gap-1">
           {markers.length > 0 && duration > 0 && (
@@ -257,7 +257,7 @@ export const OverlayPlayer = forwardRef<OverlayPlayerHandle, Props>(function Ove
             aria-label={controlLabels.fullscreen}
             className="w-9 h-9 flex items-center justify-center rounded-full hover:bg-white/15"
           >
-            <Maximize className="size-5" aria-hidden />
+            <ArrowsOutIcon className="size-5" aria-hidden />
           </button>
         )}
       </div>

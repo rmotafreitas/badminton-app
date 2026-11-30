@@ -1,4 +1,4 @@
-import { Download, FileSpreadsheet, FileText } from "lucide-react";
+import { DownloadSimpleIcon, FileTextIcon, FileXlsIcon } from "@phosphor-icons/react";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { ResponsiveSheet } from "@/shared/components/responsive-sheet";
@@ -125,15 +125,15 @@ export function ExportButton({
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
           <Button variant="outline" disabled={disabled || busy}>
-            {busy ? <Spinner /> : <Download />} {busy ? dict.data.exporting : dict.data.export}
+            {busy ? <Spinner /> : <DownloadSimpleIcon />} {busy ? dict.data.exporting : dict.data.export}
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">
           <DropdownMenuItem className="min-h-11" onSelect={() => start("xlsx")}>
-            <FileSpreadsheet /> {dict.data.exportExcel}
+            <FileXlsIcon /> {dict.data.exportExcel}
           </DropdownMenuItem>
           <DropdownMenuItem className="min-h-11" onSelect={() => start("csv")}>
-            <FileText /> {dict.data.exportCsv}
+            <FileTextIcon /> {dict.data.exportCsv}
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>

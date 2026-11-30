@@ -1,6 +1,6 @@
 import type { Game, SessionUser } from "@bb/contracts";
 import { useQuery } from "@tanstack/react-query";
-import { Trophy } from "lucide-react";
+import { TrophyIcon } from "@phosphor-icons/react";
 import { useMemo, useState } from "react";
 import { useAppContext } from "@/app/context";
 import { hasRole, isStaff } from "@/features/auth";
@@ -80,7 +80,7 @@ export function GamesPage({ user, openNew, onOpenNewChange }: { user: SessionUse
         <Empty className="border">
           <EmptyHeader>
             <EmptyMedia variant="icon">
-              <Trophy />
+              <TrophyIcon />
             </EmptyMedia>
             <EmptyTitle>{dict.games.noGames}</EmptyTitle>
             <EmptyDescription>{dict.dashboard.noGamesHint}</EmptyDescription>

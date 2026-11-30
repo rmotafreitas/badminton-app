@@ -1,5 +1,5 @@
 import type { ClubMember } from "@bb/contracts";
-import { Check, Search } from "lucide-react";
+import { CheckIcon, MagnifyingGlassIcon } from "@phosphor-icons/react";
 import { useMemo, useState } from "react";
 import { ResponsiveSheet } from "@/shared/components/responsive-sheet";
 import { PlayerAvatar } from "@/shared/components/player-avatar";
@@ -77,7 +77,7 @@ export function PlayerSheet({
             <Rating value={m.eloDoubles} games={m.doublesGames} />
           </span>
         </span>
-        {value === m.id && <Check className="size-5 text-primary" />}
+        {value === m.id && <CheckIcon className="size-5 text-primary" />}
       </button>
     );
   };
@@ -86,7 +86,7 @@ export function PlayerSheet({
     <ResponsiveSheet open={open} onOpenChange={onOpenChange} title={title}>
       <div className="space-y-4">
         <div className="relative">
-          <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
+          <MagnifyingGlassIcon className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
           <Input value={query} onChange={(e) => setQuery(e.target.value)} placeholder={dict.common.search} className="h-11 pl-9" />
         </div>
         <div role="listbox" aria-label={title} className="space-y-4">

@@ -1,6 +1,6 @@
 import type { ClubDetail, ClubMember, Role } from "@bb/contracts";
 import { useMutation } from "@tanstack/react-query";
-import { MoreHorizontal, ShieldCheck, UserMinus } from "lucide-react";
+import { DotsThreeIcon, ShieldCheckIcon, UserMinusIcon } from "@phosphor-icons/react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { useAppContext } from "@/app/context";
@@ -148,15 +148,15 @@ export function MemberActions({ club, member }: { club: ClubDetail; member: Club
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
           <Button variant="ghost" size="icon" className="size-10" aria-label={dict.members.actions}>
-            <MoreHorizontal />
+            <DotsThreeIcon />
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">
           <DropdownMenuItem className="py-3" onSelect={() => setEditing(true)}>
-            <ShieldCheck /> {dict.members.editRoles}
+            <ShieldCheckIcon /> {dict.members.editRoles}
           </DropdownMenuItem>
           <DropdownMenuItem className="py-3 text-destructive focus:text-destructive" onSelect={() => setRemoving(true)}>
-            <UserMinus /> {dict.members.remove}
+            <UserMinusIcon /> {dict.members.remove}
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>

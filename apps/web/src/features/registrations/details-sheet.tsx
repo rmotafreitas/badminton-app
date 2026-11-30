@@ -1,6 +1,6 @@
 import type { PersonalDetails, RegistrationSheet } from "@bb/contracts";
 import { useMutation } from "@tanstack/react-query";
-import { Plus, X } from "lucide-react";
+import { PlusIcon, XIcon } from "@phosphor-icons/react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { useAppContext } from "@/app/context";
@@ -155,11 +155,11 @@ export function DetailsSheet({ sheet, userId, onClose }: { sheet: RegistrationSh
             <h3 className="font-semibold">{t.guardian}</h3>
             {guardian ? (
               <Button type="button" variant="ghost" size="sm" onClick={() => setGuardian(null)}>
-                <X /> {t.removeGuardian}
+                <XIcon /> {t.removeGuardian}
               </Button>
             ) : (
               <Button type="button" variant="outline" size="sm" className="h-10" onClick={() => setGuardian({ ...EMPTY })}>
-                <Plus /> {t.addGuardian}
+                <PlusIcon /> {t.addGuardian}
               </Button>
             )}
           </div>

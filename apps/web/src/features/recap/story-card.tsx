@@ -1,11 +1,32 @@
 import type { GamePlayer, Recap, RecapGameRef } from "@bb/contracts";
+import {
+  ArrowsClockwiseIcon,
+  CalendarDotsIcon,
+  ChartLineUpIcon,
+  FireIcon,
+  HandshakeIcon,
+  HourglassIcon,
+  type Icon,
+  MedalIcon,
+  MountainsIcon,
+  PulseIcon,
+  RacquetIcon,
+  StarIcon,
+  SwordIcon,
+  TargetIcon,
+  TrophyIcon,
+  UserIcon,
+  UsersIcon,
+} from "@phosphor-icons/react";
 import { type CSSProperties, forwardRef, type ReactNode, useLayoutEffect, useRef, useState } from "react";
 import logoUrl from "/images/logo.png";
+import { BADGE_ICONS } from "@/features/games";
+import { Duotone } from "@/shared/components/icons";
 import type { useDictionary } from "@/shared/i18n";
 import { fmt } from "@/shared/i18n/ui";
 import { formatRecapKey } from "./keys";
 import { periodName, shortName } from "./periods";
-import { TYPE_GRADIENTS } from "./player-types";
+import { TYPE_GRADIENTS, TYPE_ICONS } from "./player-types";
 
 type Dict = ReturnType<typeof useDictionary>["ui"];
 /** How the background reads: a dark or light cover photo, or the player type's gradient. */
@@ -86,14 +107,26 @@ export const StoryCard = forwardRef<HTMLDivElement, { recap: Recap; tone: Tone; 
         : recap.rating.singles
       : (recap.rating.singles ?? recap.rating.doubles);
   const delta = move ? move.to - move.from : null;
-  const label = (text: string): ReactNode => (
-    <div style={{ fontSize: 24, fontWeight: 700, letterSpacing: 3, textTransform: "uppercase", color: soft }}>{text}</div>
+  const label = (text: string, Glyph?: Icon): ReactNode => (
+    <div style={{ display: "flex", alignItems: "center", gap: 12, fontSize: 24, fontWeight: 700, letterSpacing: 3, textTransform: "uppercase", color: soft }}>
+      {Glyph && <Glyph size={34} style={{ flexShrink: 0 }} />}
+      {text}
+    </div>
   );
+  const TypeGlyph = TYPE_ICONS[recap.playerType];
 
   const score = (g: RecapGameRef) => g.sets.map(([a, b]) => `${a}–${b}`).join(", ");
-  const highlights: { title: string; value: string }[] = [];
+  const highlights: { title: string; value: string; icon: Icon }[] = [];
+  const FEATURED_ICONS: Record<NonNullable<Recap["featured"]>["kind"], Icon> = {
+    upset: SwordIcon,
+    comeback: ArrowsClockwiseIcon,
+    longest: HourglassIcon,
+    closest: TargetIcon,
+    streak: FireIcon,
+  };
   if (recap.bestWin) {
     highlights.push({
+      icon: StarIcon,
       title: t.bestWin,
       value: `${fmt(t.vs, { names: names(recap.bestWin.opponentIds) })} · ${score(recap.bestWin)} · ${fmt(t.ratingGain, { n: recap.bestWin.gain })}`,
     });
@@ -101,28 +134,31 @@ export const StoryCard = forwardRef<HTMLDivElement, { recap: Recap; tone: Tone; 
   if (recap.featured) {
     const f = recap.featured;
     const detail = fmt(t.featuredValue[f.kind], { n: f.value });
-    highlights.push({ title: t.featured[f.kind], value: "game" in f ? `${fmt(t.vs, { names: names(f.game.opponentIds) })} · ${detail}` : detail });
+    highlights.push({ icon: FEATURED_ICONS[f.kind], title: t.featured[f.kind], value: "game" in f ? `${fmt(t.vs, { names: names(f.game.opponentIds) })} · ${detail}` : detail });
   }
 
   const club = recap.club;
   const stats = recap.clubStats;
-  const chips: string[] = [];
-  for (const [rank, label] of [
-    [stats?.ranks.singles, t.singlesRank],
-    [stats?.ranks.doubles, t.doublesRank],
+  const chips: { text: string; icon: Icon }[] = [];
+  for (const [rank, label, icon] of [
+    [stats?.ranks.singles, t.singlesRank, UserIcon],
+    [stats?.ranks.doubles, t.doublesRank, UsersIcon],
   ] as const) {
     if (!rank) continue;
     const change = rank.change ? ` ${rank.change > 0 ? "▲" : "▼"}${Math.abs(rank.change)}` : "";
-    chips.push(`${label} ${fmt(t.rankOf, { rank: rank.rank, of: rank.of })}${change}`);
+    chips.push({ icon, text: `${label} ${fmt(t.rankOf, { rank: rank.rank, of: rank.of })}${change}` });
   }
   if (stats?.activity) {
     const { rank, of } = stats.activity;
-    chips.push(of >= 10 ? fmt(t.topPercent, { n: Math.max(1, Math.ceil((rank / of) * 100)) }) : fmt(t.activeRank, { rank, of }));
+    chips.push({
+      icon: PulseIcon,
+      text: of >= 10 ? fmt(t.topPercent, { n: Math.max(1, Math.ceil((rank / of) * 100)) }) : fmt(t.activeRank, { rank, of }),
+    });
   }
 
-  const peopleColumn = (title: string, rows: { id: string; detail: string }[]) => (
+  const peopleColumn = (title: string, glyph: Icon, rows: { id: string; detail: string }[]) => (
     <div style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: 18 }}>
-      {label(title)}
+      {label(title, glyph)}
       <div style={{ display: "flex" }}>
         {rows.map((r, i) => (
           <Avatar
@@ -162,6 +198,7 @@ export const StoryCard = forwardRef<HTMLDivElement, { recap: Recap; tone: Tone; 
   }, [fit]);
 
   return (
+    <Duotone>
     <div
       ref={ref}
       data-recap-card
@@ -197,6 +234,9 @@ export const StoryCard = forwardRef<HTMLDivElement, { recap: Recap; tone: Tone; 
         </>
       )}
 
+      {/* The player type's icon, huge and faint behind the headline, like Wrapped's cover art. */}
+      <TypeGlyph size={760} style={{ position: "absolute", right: -170, top: 330, opacity: light ? 0.08 : 0.12, transform: "rotate(-12deg)" }} />
+
       <div style={{ position: "relative", height: "100%", boxSizing: "border-box", padding: "72px 64px 56px", display: "flex", flexDirection: "column", gap: 34 }}>
         {/* Club and app. */}
         <div style={{ display: "flex", alignItems: "center", gap: 22 }}>
@@ -219,7 +259,10 @@ export const StoryCard = forwardRef<HTMLDivElement, { recap: Recap; tone: Tone; 
           <Avatar person={{ name: recap.player.name, photoUrl: recap.player.photoUrl }} size={164} ring={light ? "#ffffff" : "rgba(255,255,255,0.92)"} />
           <div style={{ minWidth: 0, flex: 1 }}>
             <div style={{ fontSize: 40, fontWeight: 600, color: soft, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{recap.player.name}</div>
-            <div style={{ fontFamily: DISPLAY, fontSize: 80, fontWeight: 800, lineHeight: 1, letterSpacing: -1 }}>{type.name}</div>
+            <div style={{ display: "flex", alignItems: "center", gap: 16, fontFamily: DISPLAY, fontSize: 80, fontWeight: 800, lineHeight: 1, letterSpacing: -1 }}>
+              <TypeGlyph size={72} style={{ flexShrink: 0 }} />
+              <span style={{ minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{type.name}</span>
+            </div>
             <div style={{ fontSize: 32, fontWeight: 500, marginTop: 10 }}>{type.line}</div>
           </div>
         </div>
@@ -237,12 +280,15 @@ export const StoryCard = forwardRef<HTMLDivElement, { recap: Recap; tone: Tone; 
         >
         {/* The three numbers. */}
         <div style={{ ...panel, display: "flex" }}>
-          {[
-            [String(recap.totals.games), t.games],
-            [`${recap.totals.wins}–${recap.totals.losses}`, t.record],
-            [delta === null ? "—" : delta === 0 ? "±0" : (<>{arrow(delta > 0)}{Math.abs(delta)}</>), t.rating],
-          ].map(([value, caption], i) => (
-            <div key={caption as string} style={{ flex: 1, borderLeft: i ? `2px solid ${light ? "rgba(16,35,26,0.1)" : "rgba(255,255,255,0.16)"}` : "none", paddingLeft: i ? 30 : 0 }}>
+          {(
+            [
+              [RacquetIcon, String(recap.totals.games), t.games],
+              [TrophyIcon, `${recap.totals.wins}–${recap.totals.losses}`, t.record],
+              [ChartLineUpIcon, delta === null ? "—" : delta === 0 ? "±0" : (<>{arrow(delta > 0)}{Math.abs(delta)}</>), t.rating],
+            ] as [Icon, ReactNode, string][]
+          ).map(([Glyph, value, caption], i) => (
+            <div key={caption} style={{ flex: 1, borderLeft: i ? `2px solid ${light ? "rgba(16,35,26,0.1)" : "rgba(255,255,255,0.16)"}` : "none", paddingLeft: i ? 30 : 0 }}>
+              <Glyph size={44} style={{ color: soft, marginBottom: 10 }} />
               <div style={{ fontFamily: DISPLAY, fontSize: 92, fontWeight: 800, lineHeight: 1 }}>{value}</div>
               <div style={{ fontSize: 28, color: soft, fontWeight: 600, marginTop: 8 }}>{caption}</div>
             </div>
@@ -252,9 +298,10 @@ export const StoryCard = forwardRef<HTMLDivElement, { recap: Recap; tone: Tone; 
         {/* Club standing. */}
         {chips.length > 0 && (
           <div style={{ display: "flex", flexWrap: "wrap", gap: 14 }}>
-            {chips.map((c) => (
-              <div key={c} style={{ ...panel, padding: "16px 28px", borderRadius: 999, fontSize: 30, fontWeight: 700 }}>
-                {c}
+            {chips.map(({ text, icon: Glyph }) => (
+              <div key={text} style={{ ...panel, display: "flex", alignItems: "center", gap: 12, padding: "16px 28px", borderRadius: 999, fontSize: 30, fontWeight: 700 }}>
+                <Glyph size={36} style={{ flexShrink: 0 }} />
+                {text}
               </div>
             ))}
           </div>
@@ -264,8 +311,8 @@ export const StoryCard = forwardRef<HTMLDivElement, { recap: Recap; tone: Tone; 
         {recap.months && (
           <div style={{ ...panel, display: "flex", flexDirection: "column", gap: 18 }}>
             <div style={{ display: "flex", justifyContent: "space-between" }}>
-              {label(t.gamesPerMonth)}
-              {recap.peakRating !== null && label(`${t.peakRating} ${recap.peakRating}`)}
+              {label(t.gamesPerMonth, CalendarDotsIcon)}
+              {recap.peakRating !== null && label(`${t.peakRating} ${recap.peakRating}`, MountainsIcon)}
             </div>
             <div style={{ display: "flex", alignItems: "flex-end", gap: 12, height: 110 }}>
               {recap.months.map((n, i) => (
@@ -291,11 +338,13 @@ export const StoryCard = forwardRef<HTMLDivElement, { recap: Recap; tone: Tone; 
             {recap.partners.length > 0 &&
               peopleColumn(
                 t.partners,
+                HandshakeIcon,
                 recap.partners.map((p) => ({ id: p.id, detail: `${p.wins}–${p.games - p.wins}` })),
               )}
             {recap.rivals.length > 0 &&
               peopleColumn(
                 t.rivals,
+                SwordIcon,
                 recap.rivals.map((p) => ({ id: p.id, detail: `${p.wins}–${p.losses}` })),
               )}
           </div>
@@ -304,7 +353,7 @@ export const StoryCard = forwardRef<HTMLDivElement, { recap: Recap; tone: Tone; 
         {/* Highlights. */}
         {highlights.map((h) => (
           <div key={h.title} style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-            {label(h.title)}
+            {label(h.title, h.icon)}
             <div style={{ fontSize: 36, fontWeight: 650, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{h.value}</div>
           </div>
         ))}
@@ -312,12 +361,14 @@ export const StoryCard = forwardRef<HTMLDivElement, { recap: Recap; tone: Tone; 
         {/* Badges. */}
         {recap.badges.length > 0 && (
           <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
-            {label(isYear ? `${t.badges} · ${fmt(t.badgeTiers, { n: recap.badges.length })}` : t.badges)}
+            {label(isYear ? `${t.badges} · ${fmt(t.badgeTiers, { n: recap.badges.length })}` : t.badges, MedalIcon)}
             <div style={{ display: "flex", flexWrap: "wrap", gap: 12, maxHeight: 140, overflow: "hidden", textShadow: "none" }}>
               {recap.badges.map((b) => {
                 const tier = TIERS[Math.min(b.level, TIERS.length) - 1]!;
+                const Glyph = BADGE_ICONS[b.id];
                 return (
-                  <div key={`${b.id}-${b.level}`} style={{ background: tier.bg, color: tier.fg, borderRadius: 999, padding: "12px 24px", fontSize: 26, fontWeight: 700 }}>
+                  <div key={`${b.id}-${b.level}`} style={{ background: tier.bg, color: tier.fg, borderRadius: 999, padding: "12px 24px", fontSize: 26, fontWeight: 700, display: "flex", alignItems: "center", gap: 10 }}>
+                    <Glyph size={30} />
                     {dict.badges.names[b.id]} · {dict.badges.tiers[b.level - 1]}
                   </div>
                 );
@@ -335,5 +386,6 @@ export const StoryCard = forwardRef<HTMLDivElement, { recap: Recap; tone: Tone; 
         </div>
       </div>
     </div>
+    </Duotone>
   );
 });

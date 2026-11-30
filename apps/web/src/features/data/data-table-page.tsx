@@ -1,7 +1,7 @@
 import { DATA_EXPORT_MAX_ROWS, DATA_EXPORT_PAGE_SIZE, type DataField, type DataRow, type DataTable } from "@bb/contracts";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { ArrowDown, ArrowLeft, ArrowUp, ChevronLeft, ChevronRight, Plus, Search, X } from "lucide-react";
+import { ArrowDownIcon, ArrowLeftIcon, ArrowUpIcon, CaretLeftIcon, CaretRightIcon, MagnifyingGlassIcon, PlusIcon, XIcon } from "@phosphor-icons/react";
 import { useEffect, useState } from "react";
 import { useAppContext } from "@/app/context";
 import { ExportButton } from "@/shared/components/export-button";
@@ -117,7 +117,7 @@ function RowCard({ table, row, refs, onOpen }: { table: DataTable; row: DataRow;
           {facts.map(([f, text]) => (f.type === "boolean" ? `${label(f.label)}: ${text}` : text)).join(" · ")}
         </div>
       </div>
-      <ChevronRight className="size-4 shrink-0 text-muted-foreground" />
+      <CaretRightIcon className="size-4 shrink-0 text-muted-foreground" />
     </button>
   );
 }
@@ -187,7 +187,7 @@ export function DataTablePage({ tableKey, search, onSearch }: { tableKey: string
     <Page wide>
       <Button asChild variant="ghost" size="sm" className="-ml-2 w-fit text-muted-foreground">
         <Link to="/data">
-          <ArrowLeft /> {dict.data.title}
+          <ArrowLeftIcon /> {dict.data.title}
         </Link>
       </Button>
       <PageHeader
@@ -215,7 +215,7 @@ export function DataTablePage({ tableKey, search, onSearch }: { tableKey: string
               />
               {table.canCreate && (
                 <Button onClick={() => setOpen("new")}>
-                  <Plus /> {dict.data.new}
+                  <PlusIcon /> {dict.data.new}
                 </Button>
               )}
             </div>
@@ -251,7 +251,7 @@ export function DataTablePage({ tableKey, search, onSearch }: { tableKey: string
               aria-label={dict.data.clear}
               onClick={() => onSearch({ ...search, of: undefined, page: undefined })}
             >
-              <X />
+              <XIcon />
             </Button>
           </Badge>
         </div>
@@ -259,7 +259,7 @@ export function DataTablePage({ tableKey, search, onSearch }: { tableKey: string
 
       <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
         <div className="relative w-full sm:max-w-xs">
-          <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
+          <MagnifyingGlassIcon className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
           <Input value={text} onChange={(e) => setText(e.target.value)} placeholder={dict.data.search} className="h-10 pl-9" type="search" />
         </div>
         {filterFields.map((f) => (
@@ -267,7 +267,7 @@ export function DataTablePage({ tableKey, search, onSearch }: { tableKey: string
         ))}
         {activeFilters > 0 && (
           <Button variant="ghost" className="h-10" onClick={() => onSearch({ ...search, filters: undefined, page: undefined })}>
-            <X /> {dict.data.clear}
+            <XIcon /> {dict.data.clear}
           </Button>
         )}
       </div>
@@ -301,7 +301,7 @@ export function DataTablePage({ tableKey, search, onSearch }: { tableKey: string
                         {f.sort ? (
                           <button type="button" onClick={() => sortBy(f)} className="inline-flex items-center gap-1 hover:text-foreground">
                             {f.type === "image" ? "" : label(f.label)}
-                            {sortField === f.key && (sortDir === "asc" ? <ArrowUp className="size-3" /> : <ArrowDown className="size-3" />)}
+                            {sortField === f.key && (sortDir === "asc" ? <ArrowUpIcon className="size-3" /> : <ArrowDownIcon className="size-3" />)}
                           </button>
                         ) : f.type === "image" ? (
                           <span className="sr-only">{label(f.label)}</span>
@@ -334,10 +334,10 @@ export function DataTablePage({ tableKey, search, onSearch }: { tableKey: string
           <span className="tabular text-sm text-muted-foreground">{fmt(dict.data.range, { from, to, total })}</span>
           <div className="flex gap-2">
             <Button variant="outline" size="icon" className="size-11" aria-label={dict.data.previous} disabled={current <= 1} onClick={() => onSearch({ ...search, page: current - 1 })}>
-              <ChevronLeft />
+              <CaretLeftIcon />
             </Button>
             <Button variant="outline" size="icon" className="size-11" aria-label={dict.data.next} disabled={to >= total} onClick={() => onSearch({ ...search, page: current + 1 })}>
-              <ChevronRight />
+              <CaretRightIcon />
             </Button>
           </div>
         </div>

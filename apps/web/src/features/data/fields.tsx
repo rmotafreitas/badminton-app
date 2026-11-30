@@ -1,19 +1,5 @@
 import type { DataField, DataRow, DataTable, DataValue, Label, Role } from "@bb/contracts";
-import {
-  Building2,
-  CalendarCheck,
-  Check,
-  Database,
-  Gauge,
-  KeyRound,
-  type LucideIcon,
-  Mail,
-  Minus,
-  Monitor,
-  Trophy,
-  Users,
-  Video,
-} from "lucide-react";
+import { BuildingsIcon, CalendarCheckIcon, CheckIcon, DatabaseIcon, EnvelopeSimpleIcon, GaugeIcon, KeyIcon, MinusIcon, MonitorIcon, TrophyIcon, UsersIcon, VideoCameraIcon, type Icon } from "@phosphor-icons/react";
 import { PlayerAvatar } from "@/shared/components/player-avatar";
 import { useDictionary, useLanguage } from "@/shared/i18n";
 import { cn } from "@/shared/lib/utils";
@@ -21,18 +7,18 @@ import { Badge } from "@/shared/ui/badge";
 
 export type Refs = Record<string, Record<string, string>>;
 
-const ICONS: Record<string, LucideIcon> = {
-  building: Building2,
-  users: Users,
-  trophy: Trophy,
-  calendar: CalendarCheck,
-  video: Video,
-  key: KeyRound,
-  monitor: Monitor,
-  mail: Mail,
-  gauge: Gauge,
+const ICONS: Record<string, Icon> = {
+  building: BuildingsIcon,
+  users: UsersIcon,
+  trophy: TrophyIcon,
+  calendar: CalendarCheckIcon,
+  video: VideoCameraIcon,
+  key: KeyIcon,
+  monitor: MonitorIcon,
+  mail: EnvelopeSimpleIcon,
+  gauge: GaugeIcon,
 };
-export const tableIcon = (icon: string): LucideIcon => ICONS[icon] ?? Database;
+export const tableIcon = (icon: string): Icon => ICONS[icon] ?? DatabaseIcon;
 
 /** The label in the UI language ("pt-PT" → pt, anything else → en). */
 export function useLabel() {
@@ -121,7 +107,7 @@ export function FieldValue({ field, row, refs, title, className }: { field: Data
   }
   if (value === null || value === undefined || value === "" || (Array.isArray(value) && value.length === 0)) return <Empty />;
   if (field.type === "boolean") {
-    return value ? <Check className="size-4 text-primary" aria-label={dict.data.yes} /> : <Minus className="size-4 text-muted-foreground" aria-label={dict.data.no} />;
+    return value ? <CheckIcon className="size-4 text-primary" aria-label={dict.data.yes} /> : <MinusIcon className="size-4 text-muted-foreground" aria-label={dict.data.no} />;
   }
   if (field.type === "roles") {
     return (

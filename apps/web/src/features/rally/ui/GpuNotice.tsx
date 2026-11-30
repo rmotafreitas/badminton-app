@@ -3,7 +3,7 @@
  * WASM fallback works but is roughly 10× slower, so suggest another device.
  * Kept free of onnxruntime imports so pages don't pull the runtime in.
  */
-import { Gauge } from "lucide-react";
+import { GaugeIcon } from "@phosphor-icons/react";
 import { useEffect, useState } from "react";
 import { cn } from "@/shared/lib/utils";
 import { useDictionary } from "@/shared/i18n";
@@ -35,7 +35,7 @@ export function GpuNotice({ className = "" }: { className?: string }) {
   if (gpu !== false) return null;
   return (
     <p className={cn("flex gap-1.5 text-xs text-amber-700 dark:text-amber-400", className)}>
-      <Gauge className="size-3.5 shrink-0" aria-hidden />
+      <GaugeIcon className="size-3.5 shrink-0" aria-hidden />
       <span>{t.noGpu}</span>
     </p>
   );

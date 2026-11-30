@@ -1,4 +1,4 @@
-import { EllipsisVertical, MonitorDown, Share, SquarePlus, X } from "lucide-react";
+import { DotsThreeVerticalIcon, ExportIcon, MonitorArrowUpIcon, PlusSquareIcon, XIcon } from "@phosphor-icons/react";
 import { type ReactNode, useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Logo } from "@/shared/components/logo";
@@ -18,7 +18,7 @@ function Step({ n, icon, children }: { n: number; icon: ReactNode; children: Rea
   );
 }
 
-/** How to install where the browser has no install dialog: iOS (Share → Add to Home Screen) or a browser menu. */
+/** How to install where the browser has no install dialog: iOS (ExportIcon → Add to Home Screen) or a browser menu. */
 export function InstallGuide({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
   const t = useDictionary().ui.install;
   const { platform } = useInstall();
@@ -27,10 +27,10 @@ export function InstallGuide({ open, onOpenChange }: { open: boolean; onOpenChan
       <ol className="space-y-3">
         {platform === "ios" ? (
           <>
-            <Step n={1} icon={<Share />}>
+            <Step n={1} icon={<ExportIcon />}>
               {t.iosShare}
             </Step>
-            <Step n={2} icon={<SquarePlus />}>
+            <Step n={2} icon={<PlusSquareIcon />}>
               {t.iosAdd}
             </Step>
             <Step n={3} icon={<span className="text-sm font-bold">{t.add}</span>}>
@@ -39,10 +39,10 @@ export function InstallGuide({ open, onOpenChange }: { open: boolean; onOpenChan
           </>
         ) : (
           <>
-            <Step n={1} icon={<EllipsisVertical />}>
+            <Step n={1} icon={<DotsThreeVerticalIcon />}>
               {t.menuOpen}
             </Step>
-            <Step n={2} icon={<MonitorDown />}>
+            <Step n={2} icon={<MonitorArrowUpIcon />}>
               {t.menuInstall}
             </Step>
           </>
@@ -94,7 +94,7 @@ export function InstallCard() {
           setHidden(true);
         }}
       >
-        <X className="size-4" />
+        <XIcon className="size-4" />
       </button>
       {guide}
     </Card>
