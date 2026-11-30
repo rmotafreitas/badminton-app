@@ -3,7 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { CalendarDays, Mail, Pencil, Phone, Swords, Trophy } from "lucide-react";
 import { lazy, type ReactNode, Suspense, useMemo, useState } from "react";
 import { useAppContext } from "@/app/context";
-import { FormDots, GameRow, myGamesQuery, playerGamesQuery, playerStats, ratingHistoryQuery, sharedGamesQuery } from "@/features/games";
+import { BadgesCard, FormDots, GameRow, myGamesQuery, playerGamesQuery, playerStats, ratingHistoryQuery, sharedGamesQuery } from "@/features/games";
 import { ProfileRallyCard } from "@/features/rally";
 import { Page } from "@/shared/components/page-header";
 import { PlayerAvatar } from "@/shared/components/player-avatar";
@@ -183,6 +183,7 @@ export function ProfilePage({ userId, viewer }: { userId: string; viewer: Sessio
               </div>
             </>
           )}
+          <BadgesCard playerId={userId} />
         </TabsContent>
 
         <TabsContent value="games">

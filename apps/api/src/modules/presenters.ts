@@ -1,5 +1,6 @@
-import type { Club, ClubDetail, Game, Profile, RallySession, SessionUser, TrainingReview, UserSummary } from "@bb/contracts";
+import type { Badge, Club, ClubDetail, Game, Profile, RallySession, SessionUser, TrainingReview, UserSummary } from "@bb/contracts";
 import {
+  type Badge as BadgeEntity,
   type Club as ClubEntity,
   type ClubWithMembers,
   type GameWithPlayers,
@@ -60,6 +61,14 @@ export const presentClubDetail = (c: ClubWithMembers): ClubDetail => ({
     doublesGames: m.doublesGames,
     joinedAt: iso(m.joinedAt),
   })),
+});
+
+export const presentBadge = (b: BadgeEntity): Badge => ({
+  id: b.id,
+  level: b.level,
+  thresholds: [...b.thresholds],
+  value: b.value,
+  earned: b.earned.map((t) => ({ level: t.level, gameId: t.gameId, playedAt: iso(t.playedAt) })),
 });
 
 export const presentGame = (g: GameWithPlayers): Game => {

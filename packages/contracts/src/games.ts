@@ -51,3 +51,20 @@ export const RatingPointSchema = z.object({ gameId: IdSchema, playedAt: IsoDateT
 /** `GET /api/games/ratings/:playerId`: the player's rating after each game, per discipline. */
 export const RatingHistorySchema = z.object({ singles: z.array(RatingPointSchema), doubles: z.array(RatingPointSchema) });
 export type RatingHistory = z.infer<typeof RatingHistorySchema>;
+
+export const BadgeIdSchema = z.enum(["regular", "winner", "streak", "giantKiller", "comeback", "clutch", "dominant", "allRounder", "social", "partnership", "peak"]);
+export type BadgeId = z.infer<typeof BadgeIdSchema>;
+export const BadgeSchema = z.object({
+  id: BadgeIdSchema,
+  /** Highest tier reached; 0 = not earned yet. */
+  level: z.number().int(),
+  /** Tier thresholds, lowest first. */
+  thresholds: z.array(z.number()),
+  /** Where the player stands now on the badge's measure. */
+  value: z.number(),
+  /** Each tier reached, with the game that reached it. */
+  earned: z.array(z.object({ level: z.number().int(), gameId: IdSchema, playedAt: IsoDateTime })),
+});
+export type Badge = z.infer<typeof BadgeSchema>;
+/** `GET /api/games/badges/:playerId`: every badge, earned or not, in a fixed order. */
+export const BadgeListSchema = z.array(BadgeSchema);

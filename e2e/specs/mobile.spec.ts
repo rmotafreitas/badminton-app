@@ -81,7 +81,7 @@ test("phone: keep score live — tap a half per rally, undo, then save the game"
   await expect(form.getByRole("button", { name: "Team 2 1", exact: true })).toContainText(PEOPLE.bruno.name);
   await form.getByRole("button", { name: "Save" }).click();
   await expect(page).toHaveURL(/\/games\/[a-f0-9]{24}$/);
-  await expect(page.getByText("Winner")).toBeVisible();
+  await expect(page.getByText("Winner", { exact: true })).toBeVisible();
 
   // The match is cleared: the next visit starts fresh.
   await page.goto("/score");

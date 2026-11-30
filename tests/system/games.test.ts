@@ -44,6 +44,16 @@ describe("registering games", () => {
     expect(counts(c.id)).toMatchObject({ eloSingles: 200, singlesGames: 0, doublesGames: 0 });
   });
 
+  it("badges are public within the app and follow the games", async () => {
+    const api = testApi();
+    const { club, a, b, outsider } = club4(api);
+    await api.as(a).games.post(singles(club.id, a.id, b.id));
+    const res = await api.as(outsider).games.badges({ playerId: a.id }).get();
+    expect(res.status).toBe(200);
+    expect(res.data?.find((x) => x.id === "winner")).toMatchObject({ level: 1, value: 1, earned: [{ level: 1 }] });
+    expect((await api.as(a).games.badges({ playerId: b.id }).get()).data?.find((x) => x.id === "winner")?.level).toBe(0);
+  });
+
   it("a quick result (points) is one set", async () => {
     const api = testApi();
     const { club, a, b } = club4(api);

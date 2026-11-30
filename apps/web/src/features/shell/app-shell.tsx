@@ -3,6 +3,7 @@ import { Link, useRouterState } from "@tanstack/react-router";
 import { Activity, Building2, CalendarCheck, Database, FileCheck2, FileSignature, Home, Trophy, UserRound, Users, Video, WifiOff } from "lucide-react";
 import type { ReactNode } from "react";
 import { hasRole, isStaff } from "@/features/auth";
+import { BadgeToasts } from "@/features/games";
 import { Brand } from "@/shared/components/logo";
 import { useOnline } from "@/shared/hooks/use-online";
 import { useDictionary } from "@/shared/i18n";
@@ -156,6 +157,7 @@ export function AppShell({ user, children }: { user: SessionUser; children: Reac
   return (
     <SidebarProvider>
       <CloseMobileSidebarOnNavigate />
+      {user.clubId && <BadgeToasts userId={user.id} />}
       <Sidebar collapsible="icon" variant="inset">
         <SidebarHeader>
           <SidebarMenu>

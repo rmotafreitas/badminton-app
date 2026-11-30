@@ -1,0 +1,144 @@
+import type { Badge, BadgeId } from "@bb/contracts";
+import { useQuery } from "@tanstack/react-query";
+import { Activity, Crown, Flame, Handshake, Mountain, RotateCcw, Shuffle, Swords, Trophy, Users, Zap } from "lucide-react";
+import { useEffect, useRef } from "react";
+import { toast } from "sonner";
+import { useAppContext } from "@/app/context";
+import { useDictionary, useLanguage } from "@/shared/i18n";
+import { fmt } from "@/shared/i18n/ui";
+import { formatDate } from "@/shared/lib/format";
+import { cn } from "@/shared/lib/utils";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/shared/ui/card";
+import { Progress } from "@/shared/ui/progress";
+import { Skeleton } from "@/shared/ui/skeleton";
+import { badgesQuery } from "./api";
+
+const ICONS: Record<BadgeId, typeof Trophy> = {
+  regular: Activity,
+  winner: Trophy,
+  streak: Flame,
+  giantKiller: Swords,
+  comeback: RotateCcw,
+  clutch: Zap,
+  dominant: Crown,
+  allRounder: Shuffle,
+  social: Users,
+  partnership: Handshake,
+  peak: Mountain,
+};
+
+/** Bronze, silver, gold, platinum; index = level - 1. */
+const TIER_STYLES = [
+  "bg-amber-700/15 text-amber-800 dark:text-amber-500",
+  "bg-slate-400/25 text-slate-600 dark:text-slate-300",
+  "bg-gold/25 text-gold-foreground dark:text-gold",
+  "bg-sky-400/20 text-sky-700 dark:text-sky-300",
+];
+
+/** A badge's tier name: the top tier is always gold or platinum, so a 3-tier badge reads bronze/silver/gold. */
+const tierName = (tiers: readonly string[], level: number) => tiers[level - 1] ?? "";
+
+function BadgeTile({ badge }: { badge: Badge }) {
+  const dict = useDictionary().ui.badges;
+  const { lang } = useLanguage();
+  const Icon = ICONS[badge.id];
+  const complete = badge.level === badge.thresholds.length;
+  const next = badge.thresholds[badge.level];
+  const goal = badge.thresholds[complete ? badge.level - 1 : badge.level] ?? 0;
+  const previous = badge.level > 0 ? (badge.thresholds[badge.level - 1] ?? 0) : 0;
+  // Progress within the current tier; the "peak" badge starts at a rating, so it's measured from the last threshold.
+  const from = badge.id === "peak" && badge.level === 0 ? 200 : previous;
+  const percent = next === undefined ? 100 : Math.max(0, Math.min(100, ((badge.value - from) / (next - from)) * 100));
+  const last = badge.earned.at(-1);
+  const tier = tierName(dict.tiers, badge.level);
+  return (
+    <li
+      className={cn("flex flex-col gap-2 rounded-xl border p-3", badge.level === 0 && "bg-muted/30")}
+      title={last ? fmt(dict.earnedOn, { tier, date: formatDate(last.playedAt, lang) }) : dict.locked}
+    >
+      <div className="flex items-center gap-3">
+        <span
+          className={cn(
+            "flex size-10 shrink-0 items-center justify-center rounded-full [&_svg]:size-5",
+            badge.level > 0 ? TIER_STYLES[badge.level - 1] : "bg-muted text-muted-foreground/60",
+          )}
+        >
+          <Icon />
+        </span>
+        <div className="min-w-0">
+          <div className={cn("truncate text-sm font-semibold", badge.level === 0 && "text-muted-foreground")}>{dict.names[badge.id]}</div>
+          <div className="truncate text-xs text-muted-foreground">{badge.level > 0 ? tier : dict.locked}</div>
+        </div>
+      </div>
+      <p className="text-xs leading-snug text-muted-foreground">{fmt(dict.goals[badge.id], { n: goal })}</p>
+      {complete ? (
+        <p className="text-xs font-medium text-primary">{dict.complete}</p>
+      ) : (
+        <div className="space-y-1">
+          <Progress value={percent} className="h-1.5" />
+          <div className="tabular text-right text-[11px] text-muted-foreground">
+            {Math.round(badge.value)} / {next}
+          </div>
+        </div>
+      )}
+    </li>
+  );
+}
+
+/** Every badge of a player, earned ones first (highest tier first), then the rest by progress. */
+export function BadgesCard({ playerId }: { playerId: string }) {
+  const dict = useDictionary().ui.badges;
+  const { api } = useAppContext();
+  const badges = useQuery(badgesQuery(api, playerId));
+  const sorted = [...(badges.data ?? [])].sort((a, b) => b.level - a.level || b.earned.length - a.earned.length);
+  const earned = sorted.filter((b) => b.level > 0).length;
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>{dict.title}</CardTitle>
+        {badges.data && <CardDescription>{fmt(dict.summary, { n: earned, total: sorted.length })}</CardDescription>}
+      </CardHeader>
+      <CardContent>
+        {badges.data ? (
+          <ul className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
+            {sorted.map((b) => (
+              <BadgeTile key={b.id} badge={b} />
+            ))}
+          </ul>
+        ) : (
+          <Skeleton className="h-48" />
+        )}
+      </CardContent>
+    </Card>
+  );
+}
+
+/**
+ * Celebrates badge tiers the moment they appear: after a game you saved, or one someone else registered for you.
+ * Only a change of data that was already known counts, so opening the app never replays old badges.
+ */
+export function useBadgeToasts(userId: string) {
+  const dict = useDictionary().ui.badges;
+  const { api } = useAppContext();
+  const { data } = useQuery(badgesQuery(api, userId));
+  const known = useRef<{ userId: string; levels: Map<BadgeId, number> } | null>(null);
+  useEffect(() => {
+    if (!data) return;
+    const levels = new Map(data.map((b) => [b.id, b.level]));
+    const before = known.current?.userId === userId ? known.current.levels : null;
+    known.current = { userId, levels };
+    if (!before) return;
+    for (const badge of data) {
+      if (badge.level <= (before.get(badge.id) ?? 0)) continue;
+      toast.success(fmt(dict.newBadge, { name: dict.names[badge.id] }), {
+        description: `${tierName(dict.tiers, badge.level)} · ${fmt(dict.goals[badge.id], { n: badge.thresholds[badge.level - 1] ?? 0 })}`,
+      });
+    }
+  }, [data, userId, dict]);
+}
+
+/** Mount once in the shell, for someone who can play (has a club). */
+export function BadgeToasts({ userId }: { userId: string }) {
+  useBadgeToasts(userId);
+  return null;
+}

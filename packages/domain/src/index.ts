@@ -3,6 +3,7 @@ export * from "./clubs/membership";
 export * from "./games/game";
 export * from "./games/policies";
 export * from "./games/rating";
+export * from "./games/badges";
 export * from "./identity/user";
 export * from "./profiles/profile";
 export * from "./registrations/registration";
