@@ -1,7 +1,7 @@
 import type { SessionUser } from "@bb/contracts";
 import { useMutation } from "@tanstack/react-query";
 import type { CountryCode } from "libphonenumber-js/min";
-import { BarChart3, CalendarCheck, Video } from "lucide-react";
+import { CalendarCheckIcon, ChartBarIcon, VideoCameraIcon } from "@phosphor-icons/react";
 import { type FormEvent, type ReactNode, useState } from "react";
 import { useAppContext } from "@/app/context";
 import { Brand } from "@/shared/components/logo";
@@ -104,9 +104,9 @@ export function LoginPage({ onSignedIn }: { onSignedIn: (user: SessionUser) => P
           <h2 className="text-4xl font-semibold tracking-tight text-balance">{dict.login.heroTitle}</h2>
           <p className="text-lg text-white/80">{dict.login.heroBody}</p>
           <ul className="space-y-3 text-sm text-white/90">
-            <Feature icon={<BarChart3 className="size-4" />}>{nav.games}</Feature>
-            <Feature icon={<Video className="size-4" />}>{nav.analysis}</Feature>
-            <Feature icon={<CalendarCheck className="size-4" />}>{nav.training}</Feature>
+            <Feature icon={<ChartBarIcon className="size-4" />}>{nav.games}</Feature>
+            <Feature icon={<VideoCameraIcon className="size-4" />}>{nav.analysis}</Feature>
+            <Feature icon={<CalendarCheckIcon className="size-4" />}>{nav.training}</Feature>
           </ul>
         </div>
       </aside>

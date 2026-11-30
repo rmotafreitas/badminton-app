@@ -2,7 +2,7 @@
  * Whether the analysis model is stored on this device. Shows "ready" once it is; otherwise its size and a button
  * to download it now (instead of during the first analysis).
  */
-import { CircleCheck, Download } from "lucide-react";
+import { CheckCircleIcon, DownloadSimpleIcon } from "@phosphor-icons/react";
 import { useEffect, useState } from "react";
 import { APP_MODELS_BYTES, appModelsCached, downloadAppModels } from "@/features/rally/engine/models/registry";
 import { requestPersistence } from "@/features/rally/storage/idb";
@@ -49,7 +49,7 @@ export function ModelStatus({ refreshKey }: { refreshKey?: unknown }) {
     return (
       <div>
         <Pill tone="ok">
-          <CircleCheck /> {t.ready}
+          <CheckCircleIcon /> {t.ready}
         </Pill>
       </div>
     );
@@ -68,7 +68,7 @@ export function ModelStatus({ refreshKey }: { refreshKey?: unknown }) {
         {state === "failed" ? t.failed : fmt(t.missing, { size: formatBytes(APP_MODELS_BYTES) })}
       </p>
       <Button size="sm" variant="outline" disabled={!online} onClick={() => void download()}>
-        <Download /> {t.download}
+        <DownloadSimpleIcon /> {t.download}
       </Button>
     </div>
   );

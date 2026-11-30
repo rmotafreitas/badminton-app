@@ -1,3 +1,4 @@
+import { VideoCameraIcon } from "@phosphor-icons/react";
 /**
  * Profile → "Rally Analysis": aggregated stats from analysed sessions where
  * this user is a linked player. Speed records only use reviewed or
@@ -8,6 +9,7 @@ import { Link } from "@tanstack/react-router";
 import { useMemo } from "react";
 import { useAppContext } from "@/app/context";
 import { profileRallyQuery } from "@/features/rally/api";
+import { TitleIcon } from "@/shared/components/icons";
 import { useDictionary, useLanguage } from "@/shared/i18n";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/shared/ui/card";
 import type { ShotType } from "@/features/rally/engine/types";
@@ -61,7 +63,9 @@ export function ProfileRallyCard({ userId }: { userId: string }) {
   return (
     <Card>
       <CardHeader>
-        <CardTitle>{t.profile.title}</CardTitle>
+        <CardTitle className="flex items-center gap-2">
+          <TitleIcon icon={VideoCameraIcon} /> {t.profile.title}
+        </CardTitle>
         {!agg && <CardDescription>{t.profile.empty}</CardDescription>}
       </CardHeader>
       {agg && (

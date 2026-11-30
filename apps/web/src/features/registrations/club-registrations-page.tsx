@@ -1,6 +1,6 @@
 import { type ClubRegistrationList, DATA_EXPORT_MAX_ROWS, type Registration, type RegistrationCategory, type RegistrationForm } from "@bb/contracts";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { ChevronRight, Download, ExternalLink, FileUp, Settings2, Trash2 } from "lucide-react";
+import { ArrowSquareOutIcon, CaretRightIcon, DownloadSimpleIcon, FileArrowUpIcon, SlidersHorizontalIcon, TrashIcon } from "@phosphor-icons/react";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { useAppContext } from "@/app/context";
@@ -145,7 +145,7 @@ function MemberSheet({ row, clubId, storageConfigured, onClose }: { row: Row; cl
                 disabled={!sheet.data || download.isPending || (!approved && categories.length === 0)}
                 onClick={() => download.mutate(approved ? [...(registration?.categories ?? [])] : categories)}
               >
-                {download.isPending ? <Spinner /> : <Download />} {registration ? t.downloadFor : t.start}
+                {download.isPending ? <Spinner /> : <DownloadSimpleIcon />} {registration ? t.downloadFor : t.start}
               </Button>
               <Button variant="outline" className="h-11" disabled={!sheet.data} onClick={() => setEditing(true)}>
                 {t.editDetails}
@@ -197,12 +197,12 @@ function MemberSheet({ row, clubId, storageConfigured, onClose }: { row: Row; cl
                       }}
                     />
                     <Button variant="outline" className="h-11" disabled={upload.isPending} onClick={() => fileInput.current?.click()}>
-                      {upload.isPending ? <Spinner /> : <FileUp />} {upload.isPending ? t.uploading : t.upload}
+                      {upload.isPending ? <Spinner /> : <FileArrowUpIcon />} {upload.isPending ? t.uploading : t.upload}
                     </Button>
                     {registration.hasSignedFile && (
                       <>
                         <Button variant="outline" className="h-11" onClick={openScan}>
-                          <ExternalLink /> {t.openScan}
+                          <ArrowSquareOutIcon /> {t.openScan}
                         </Button>
                         <Button variant="ghost" className="h-11" disabled={removeScan.isPending} onClick={() => removeScan.mutate()}>
                           {t.removeScan}
@@ -226,7 +226,7 @@ function MemberSheet({ row, clubId, storageConfigured, onClose }: { row: Row; cl
               </section>
 
               <Button variant="ghost" className="h-11 text-destructive hover:text-destructive" onClick={() => setConfirmDelete(true)}>
-                <Trash2 /> {t.deleteRegistration}
+                <TrashIcon /> {t.deleteRegistration}
               </Button>
             </>
           )}
@@ -396,7 +396,7 @@ export function ClubRegistrationsPage({ clubId, member }: { clubId: string; memb
               disabled={!rows.length}
             />
             <Button variant="outline" onClick={() => setSettings(true)}>
-              <Settings2 /> {t.formSettings}
+              <SlidersHorizontalIcon /> {t.formSettings}
             </Button>
           </div>
         }
@@ -425,7 +425,7 @@ export function ClubRegistrationsPage({ clubId, member }: { clubId: string; memb
                     </div>
                   </div>
                   <StatusBadge registration={row.registration} />
-                  <ChevronRight className="size-4 shrink-0 text-muted-foreground" />
+                  <CaretRightIcon className="size-4 shrink-0 text-muted-foreground" />
                 </button>
               ))}
         </CardContent>

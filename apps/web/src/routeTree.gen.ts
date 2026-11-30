@@ -31,6 +31,7 @@ import { Route as AppGamesIndexRouteImport } from './routes/_app/games.index'
 import { Route as AppGamesGameIdRouteImport } from './routes/_app/games.$gameId'
 import { Route as AppProfileIndexRouteImport } from './routes/_app/profile.index'
 import { Route as AppProfileUserIdRouteImport } from './routes/_app/profile.$userId'
+import { Route as AppRecapPeriodRouteImport } from './routes/_app/recap.$period'
 import { Route as AppAnalysisSServerIdRouteImport } from './routes/_app/analysis.s.$serverId'
 
 const IndexRoute = IndexRouteImport.update({
@@ -142,6 +143,11 @@ const AppProfileUserIdRoute = AppProfileUserIdRouteImport.update({
   path: '/profile/$userId',
   getParentRoute: () => AppRoute,
 } as any)
+const AppRecapPeriodRoute = AppRecapPeriodRouteImport.update({
+  id: '/recap/$period',
+  path: '/recap/$period',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppAnalysisSServerIdRoute = AppAnalysisSServerIdRouteImport.update({
   id: '/analysis/s/$serverId',
   path: '/analysis/s/$serverId',
@@ -166,6 +172,7 @@ export interface FileRoutesByFullPath {
   '/data/$table': typeof AppDataTableRoute
   '/games/$gameId': typeof AppGamesGameIdRoute
   '/profile/$userId': typeof AppProfileUserIdRoute
+  '/recap/$period': typeof AppRecapPeriodRoute
   '/analysis/': typeof AppAnalysisIndexRoute
   '/data/': typeof AppDataIndexRoute
   '/games/': typeof AppGamesIndexRoute
@@ -190,6 +197,7 @@ export interface FileRoutesByTo {
   '/data/$table': typeof AppDataTableRoute
   '/games/$gameId': typeof AppGamesGameIdRoute
   '/profile/$userId': typeof AppProfileUserIdRoute
+  '/recap/$period': typeof AppRecapPeriodRoute
   '/analysis': typeof AppAnalysisIndexRoute
   '/data': typeof AppDataIndexRoute
   '/games': typeof AppGamesIndexRoute
@@ -216,6 +224,7 @@ export interface FileRoutesById {
   '/_app/data/$table': typeof AppDataTableRoute
   '/_app/games/$gameId': typeof AppGamesGameIdRoute
   '/_app/profile/$userId': typeof AppProfileUserIdRoute
+  '/_app/recap/$period': typeof AppRecapPeriodRoute
   '/_app/analysis/': typeof AppAnalysisIndexRoute
   '/_app/data/': typeof AppDataIndexRoute
   '/_app/games/': typeof AppGamesIndexRoute
@@ -242,6 +251,7 @@ export interface FileRouteTypes {
     | '/data/$table'
     | '/games/$gameId'
     | '/profile/$userId'
+    | '/recap/$period'
     | '/analysis/'
     | '/data/'
     | '/games/'
@@ -266,6 +276,7 @@ export interface FileRouteTypes {
     | '/data/$table'
     | '/games/$gameId'
     | '/profile/$userId'
+    | '/recap/$period'
     | '/analysis'
     | '/data'
     | '/games'
@@ -291,6 +302,7 @@ export interface FileRouteTypes {
     | '/_app/data/$table'
     | '/_app/games/$gameId'
     | '/_app/profile/$userId'
+    | '/_app/recap/$period'
     | '/_app/analysis/'
     | '/_app/data/'
     | '/_app/games/'
@@ -463,6 +475,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppProfileUserIdRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/recap/$period': {
+      id: '/_app/recap/$period'
+      path: '/recap/$period'
+      fullPath: '/recap/$period'
+      preLoaderRoute: typeof AppRecapPeriodRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/_app/analysis/s/$serverId': {
       id: '/_app/analysis/s/$serverId'
       path: '/analysis/s/$serverId'
@@ -486,6 +505,7 @@ interface AppRouteChildren {
   AppDataTableRoute: typeof AppDataTableRoute
   AppGamesGameIdRoute: typeof AppGamesGameIdRoute
   AppProfileUserIdRoute: typeof AppProfileUserIdRoute
+  AppRecapPeriodRoute: typeof AppRecapPeriodRoute
   AppAnalysisIndexRoute: typeof AppAnalysisIndexRoute
   AppDataIndexRoute: typeof AppDataIndexRoute
   AppGamesIndexRoute: typeof AppGamesIndexRoute
@@ -506,6 +526,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppDataTableRoute: AppDataTableRoute,
   AppGamesGameIdRoute: AppGamesGameIdRoute,
   AppProfileUserIdRoute: AppProfileUserIdRoute,
+  AppRecapPeriodRoute: AppRecapPeriodRoute,
   AppAnalysisIndexRoute: AppAnalysisIndexRoute,
   AppDataIndexRoute: AppDataIndexRoute,
   AppGamesIndexRoute: AppGamesIndexRoute,

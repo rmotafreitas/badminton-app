@@ -1,6 +1,6 @@
 import type { Game } from "@bb/contracts";
 import { Link } from "@tanstack/react-router";
-import { ChevronRight } from "lucide-react";
+import { CaretRightIcon } from "@phosphor-icons/react";
 import { TeamAvatars } from "@/shared/components/player-avatar";
 import { useDictionary, useLanguage } from "@/shared/i18n";
 import { formatShortDate } from "@/shared/lib/format";
@@ -91,7 +91,7 @@ export function GameRow({ game, viewerId, className }: { game: Game; viewerId: s
         {outcome ? <OutcomeBadge outcome={outcome} /> : <Badge variant="secondary">{game.type === "SINGLES" ? dict.common.singles : dict.common.doubles}</Badge>}
         <span className="text-xs text-muted-foreground">{formatShortDate(game.playedAt, lang)}</span>
       </div>
-      <ChevronRight className="size-4 shrink-0 text-muted-foreground/50 transition-transform group-hover:translate-x-0.5" />
+      <CaretRightIcon className="size-4 shrink-0 text-muted-foreground/50 transition-transform group-hover:translate-x-0.5" />
     </Link>
   );
 }

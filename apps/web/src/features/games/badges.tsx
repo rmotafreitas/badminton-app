@@ -1,6 +1,6 @@
 import type { Badge, BadgeId } from "@bb/contracts";
 import { useQuery } from "@tanstack/react-query";
-import { Activity, Crown, Flame, Handshake, Mountain, RotateCcw, Shuffle, Swords, Trophy, Users, Zap } from "lucide-react";
+import { MedalIcon } from "@phosphor-icons/react";
 import { useEffect, useRef } from "react";
 import { toast } from "sonner";
 import { useAppContext } from "@/app/context";
@@ -12,20 +12,10 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/sha
 import { Progress } from "@/shared/ui/progress";
 import { Skeleton } from "@/shared/ui/skeleton";
 import { badgesQuery } from "./api";
+import { BADGE_ICONS } from "./badge-icons";
+import { TitleIcon } from "@/shared/components/icons";
 
-const ICONS: Record<BadgeId, typeof Trophy> = {
-  regular: Activity,
-  winner: Trophy,
-  streak: Flame,
-  giantKiller: Swords,
-  comeback: RotateCcw,
-  clutch: Zap,
-  dominant: Crown,
-  allRounder: Shuffle,
-  social: Users,
-  partnership: Handshake,
-  peak: Mountain,
-};
+const ICONS = BADGE_ICONS;
 
 /** Bronze, silver, gold, platinum; index = level - 1. */
 const TIER_STYLES = [
@@ -63,7 +53,7 @@ function BadgeTile({ badge }: { badge: Badge }) {
             badge.level > 0 ? TIER_STYLES[badge.level - 1] : "bg-muted text-muted-foreground/60",
           )}
         >
-          <Icon />
+          <Icon weight="duotone" />
         </span>
         <div className="min-w-0">
           <div className={cn("truncate text-sm font-semibold", badge.level === 0 && "text-muted-foreground")}>{dict.names[badge.id]}</div>
@@ -95,7 +85,9 @@ export function BadgesCard({ playerId }: { playerId: string }) {
   return (
     <Card>
       <CardHeader>
-        <CardTitle>{dict.title}</CardTitle>
+        <CardTitle className="flex items-center gap-2">
+          <TitleIcon icon={MedalIcon} /> {dict.title}
+        </CardTitle>
         {badges.data && <CardDescription>{fmt(dict.summary, { n: earned, total: sorted.length })}</CardDescription>}
       </CardHeader>
       <CardContent>
@@ -130,7 +122,9 @@ export function useBadgeToasts(userId: string) {
     if (!before) return;
     for (const badge of data) {
       if (badge.level <= (before.get(badge.id) ?? 0)) continue;
+      const Glyph = ICONS[badge.id];
       toast.success(fmt(dict.newBadge, { name: dict.names[badge.id] }), {
+        icon: <Glyph weight="duotone" className="size-5 text-primary" />,
         description: `${tierName(dict.tiers, badge.level)} · ${fmt(dict.goals[badge.id], { n: badge.thresholds[badge.level - 1] ?? 0 })}`,
       });
     }

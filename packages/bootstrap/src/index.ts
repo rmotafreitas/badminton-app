@@ -59,6 +59,7 @@ import {
   GetRallyUsage,
   GetRatingHistory,
   GetPlayerBadges,
+  GetMyRecap,
   GetResultUrl,
   GetVideoUrl,
   type GameRepository,
@@ -343,6 +344,7 @@ export function createGamesModule(infra: Infrastructure) {
     listSharedGames: new ListSharedGames(deps),
     getRatingHistory: new GetRatingHistory(deps),
     getPlayerBadges: new GetPlayerBadges(deps),
+    getMyRecap: new GetMyRecap({ ...deps, clubs: infra.clubs, profiles: infra.profiles, reviews: infra.reviews }),
   };
 }
 

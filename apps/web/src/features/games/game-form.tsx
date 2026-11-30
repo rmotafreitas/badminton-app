@@ -1,6 +1,6 @@
 import type { ClubMember, Game, GameType } from "@bb/contracts";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { Plus, UserPlus, X } from "lucide-react";
+import { PlusIcon, UserPlusIcon, XIcon } from "@phosphor-icons/react";
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { useAppContext } from "@/app/context";
@@ -92,7 +92,7 @@ function SlotButton({ member, label, invalid, onClick }: { member: ClubMember | 
       ) : (
         <>
           <span className="flex size-9 items-center justify-center rounded-full bg-muted">
-            <UserPlus className="size-4" />
+            <UserPlusIcon className="size-4" />
           </span>
           <span className="flex-1">{dict.games.addPlayer}</span>
         </>
@@ -270,7 +270,7 @@ function GameFormBody({
                     onClick={() => update({ sets: state.sets.filter((_, j) => j !== i) })}
                     className="tap-target -m-2 flex items-center gap-1 p-2"
                   >
-                    <X className="size-3.5" /> {t.removeSet}
+                    <XIcon className="size-3.5" /> {t.removeSet}
                   </button>
                 )}
               </div>
@@ -306,7 +306,7 @@ function GameFormBody({
         })}
         {state.sets.length < 3 && (
           <Button type="button" variant="ghost" className="h-11 w-full" onClick={() => update({ sets: [...state.sets, { a: null, b: null }] })}>
-            <Plus /> {t.addSet}
+            <PlusIcon /> {t.addSet}
           </Button>
         )}
       </div>

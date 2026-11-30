@@ -1,6 +1,6 @@
 import { type ErrorComponentProps, Link, useRouter } from "@tanstack/react-router";
 import { useQueryErrorResetBoundary } from "@tanstack/react-query";
-import { CircleAlert, Compass, Lock } from "lucide-react";
+import { CompassIcon, LockIcon, WarningCircleIcon } from "@phosphor-icons/react";
 import { isApiError } from "@/app/api";
 import { useDictionary } from "@/shared/i18n";
 import { Button } from "@/shared/ui/button";
@@ -33,7 +33,7 @@ export function ErrorFallback({ error }: ErrorComponentProps) {
   return (
     <Empty className="m-4 min-h-[60vh] md:m-8">
       <EmptyHeader>
-        <EmptyMedia variant="icon">{forbidden ? <Lock /> : <CircleAlert />}</EmptyMedia>
+        <EmptyMedia variant="icon">{forbidden ? <LockIcon /> : <WarningCircleIcon />}</EmptyMedia>
         <EmptyTitle>{forbidden ? dict.errors.forbiddenTitle : dict.errors.title}</EmptyTitle>
         <EmptyDescription>{forbidden ? dict.errors.forbiddenBody : dict.errors.body}</EmptyDescription>
       </EmptyHeader>
@@ -62,7 +62,7 @@ export function NotFoundFallback() {
     <Empty className="m-4 min-h-[60vh] md:m-8">
       <EmptyHeader>
         <EmptyMedia variant="icon">
-          <Compass />
+          <CompassIcon />
         </EmptyMedia>
         <EmptyTitle>{dict.errors.notFoundTitle}</EmptyTitle>
         <EmptyDescription>{dict.errors.notFoundBody}</EmptyDescription>

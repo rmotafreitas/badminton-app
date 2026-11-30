@@ -1,4 +1,4 @@
-import { Camera, ImagePlus, X } from "lucide-react";
+import { CameraIcon, ImageSquareIcon, XIcon } from "@phosphor-icons/react";
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { useDictionary } from "@/shared/i18n";
@@ -147,7 +147,7 @@ function RemoveButton({ label, onClick, className }: { label: string; onClick: (
         className,
       )}
     >
-      <X className="size-4" />
+      <XIcon className="size-4" />
     </button>
   );
 }
@@ -181,7 +181,7 @@ export function CoverAndPhotoField({
             <img src={c.shown} alt="" className="size-full object-cover" />
           ) : (
             <div className="flex size-full items-center justify-center gap-2 text-sm font-medium text-primary-foreground/90">
-              <ImagePlus className="size-5" /> {cover.label}
+              <ImageSquareIcon className="size-5" /> {cover.label}
             </div>
           )}
           <button type="button" className="absolute inset-0" onClick={c.pick} aria-label={cover.label} disabled={cover.busy} />
@@ -194,7 +194,7 @@ export function CoverAndPhotoField({
               <img src={p.shown} alt="" className="size-full object-cover" />
             ) : (
               <span className="flex size-full items-center justify-center text-lg font-semibold text-muted-foreground">
-                {fallback || <ImagePlus className="size-6" />}
+                {fallback || <ImageSquareIcon className="size-6" />}
               </span>
             )}
             <button type="button" className="absolute inset-0" onClick={p.pick} aria-label={photo.label} disabled={photo.busy} />
@@ -204,7 +204,7 @@ export function CoverAndPhotoField({
             aria-hidden="true"
             className="pointer-events-none absolute -right-1 -bottom-1 flex size-7 items-center justify-center rounded-full bg-primary text-primary-foreground ring-2 ring-background"
           >
-            <Camera className="size-3.5" />
+            <CameraIcon className="size-3.5" />
           </span>
           {p.shown && !photo.busy && <RemoveButton label={`${removeLabel}: ${photo.label}`} onClick={() => photo.onChange(null)} className="absolute -top-2 -right-9 size-7" />}
         </div>

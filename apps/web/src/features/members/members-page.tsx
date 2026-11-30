@@ -1,7 +1,7 @@
 import type { Club, ClubDetail, Role, SessionUser, UserSummary } from "@bb/contracts";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { Pencil, Search, UserPlus, Users } from "lucide-react";
+import { MagnifyingGlassIcon, PencilSimpleIcon, UserPlusIcon, UsersIcon } from "@phosphor-icons/react";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import { useAppContext } from "@/app/context";
@@ -43,7 +43,7 @@ function RoleBadges({ roles }: { roles: Role[] }) {
 function SearchBox({ value, onChange, placeholder }: { value: string; onChange: (v: string) => void; placeholder: string }) {
   return (
     <div className="relative w-full sm:max-w-xs">
-      <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
+      <MagnifyingGlassIcon className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
       <Input value={value} onChange={(e) => onChange(e.target.value)} placeholder={placeholder} className="pl-9" />
     </div>
   );
@@ -139,7 +139,7 @@ function AssignCard({ users, clubs }: { users: UserSummary[]; clubs: Club[] }) {
     <Card>
       <CardHeader>
         <CardTitle className="flex items-center gap-2">
-          <UserPlus className="size-4 text-primary" /> {dict.members.assignTitle}
+          <UserPlusIcon className="size-4 text-primary" /> {dict.members.assignTitle}
         </CardTitle>
         <CardDescription>{dict.members.assignHint}</CardDescription>
       </CardHeader>
@@ -244,7 +244,7 @@ export function MembersPage({ user }: { user: SessionUser }) {
     <Empty className="border">
       <EmptyHeader>
         <EmptyMedia variant="icon">
-          <Users />
+          <UsersIcon />
         </EmptyMedia>
         <EmptyTitle>{dict.dashboard.noClubTitle}</EmptyTitle>
         <EmptyDescription>{dict.dashboard.noClubBody}</EmptyDescription>
@@ -262,10 +262,10 @@ export function MembersPage({ user }: { user: SessionUser }) {
           club.data && (
             <div className="flex gap-2">
               <Button variant="outline" onClick={() => setEditingClub(true)}>
-                <Pencil /> {dict.members.editClub}
+                <PencilSimpleIcon /> {dict.members.editClub}
               </Button>
               <Button onClick={() => setAdding(true)}>
-                <UserPlus /> {dict.members.add}
+                <UserPlusIcon /> {dict.members.add}
               </Button>
             </div>
           )

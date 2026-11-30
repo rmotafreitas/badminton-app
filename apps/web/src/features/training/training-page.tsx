@@ -1,10 +1,11 @@
 import type { TrainingReview } from "@bb/contracts";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { CalendarCheck, CalendarDays, Trash2 } from "lucide-react";
+import { CalendarCheckIcon, CalendarDotsIcon, ChartBarIcon, NotePencilIcon, TrashIcon } from "@phosphor-icons/react";
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { useAppContext } from "@/app/context";
 import { Page, PageHeader } from "@/shared/components/page-header";
+import { TitleIcon } from "@/shared/components/icons";
 import { useDictionary, useLanguage } from "@/shared/i18n";
 import { formatDate, localDay, startOfWeek } from "@/shared/lib/format";
 import { tick } from "@/shared/lib/haptics";
@@ -114,7 +115,9 @@ export function TrainingPage() {
       <div className="grid gap-4 lg:grid-cols-5">
         <Card className="lg:col-span-2">
           <CardHeader>
-            <CardTitle>{t.logTitle}</CardTitle>
+            <CardTitle className="flex items-center gap-2">
+              <TitleIcon icon={NotePencilIcon} /> {t.logTitle}
+            </CardTitle>
           </CardHeader>
           <CardContent>
             <form
@@ -147,7 +150,7 @@ export function TrainingPage() {
                       isCustomDay ? "border-primary bg-primary text-primary-foreground" : "bg-background",
                     )}
                   >
-                    <CalendarDays className="size-4" aria-hidden />
+                    <CalendarDotsIcon className="size-4" aria-hidden />
                     {isCustomDay ? formatDate(`${date}T12:00:00`, lang, { day: "numeric", month: "short" }) : t.otherDay}
                     <input
                       id="training-date"
@@ -210,7 +213,9 @@ export function TrainingPage() {
 
         <Card className="lg:col-span-3">
           <CardHeader>
-            <CardTitle>{t.last30}</CardTitle>
+            <CardTitle className="flex items-center gap-2">
+              <TitleIcon icon={ChartBarIcon} /> {t.last30}
+            </CardTitle>
             <CardDescription>{t.calendarHint}</CardDescription>
           </CardHeader>
           <CardContent className="space-y-6">
@@ -237,7 +242,7 @@ export function TrainingPage() {
           <Empty className="border">
             <EmptyHeader>
               <EmptyMedia variant="icon">
-                <CalendarCheck />
+                <CalendarCheckIcon />
               </EmptyMedia>
               <EmptyTitle>{t.empty}</EmptyTitle>
               <EmptyDescription>{t.subtitle}</EmptyDescription>
@@ -268,7 +273,7 @@ export function TrainingPage() {
                     disabled={remove.isPending}
                     onClick={() => remove.mutate(r.id)}
                   >
-                    <Trash2 />
+                    <TrashIcon />
                   </Button>
                 </div>
               ))}

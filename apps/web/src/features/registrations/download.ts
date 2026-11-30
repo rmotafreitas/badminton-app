@@ -58,24 +58,3 @@ export async function buildFormPdf(sheet: RegistrationSheet, categories: readonl
   });
   return new Blob([bytes as BlobPart], { type: "application/pdf" });
 }
-
-/** Phones: the share sheet (print, save to Files, send by WhatsApp…). Elsewhere: a normal download. */
-export async function saveOrShare(blob: Blob, name: string): Promise<void> {
-  const file = new File([blob], name, { type: "application/pdf" });
-  const touch = window.matchMedia?.("(pointer: coarse)").matches;
-  if (touch && navigator.canShare?.({ files: [file] })) {
-    try {
-      await navigator.share({ files: [file], title: name });
-      return;
-    } catch (e) {
-      if ((e as DOMException).name === "AbortError") return;
-      // Share failed for another reason: fall back to a download.
-    }
-  }
-  const url = URL.createObjectURL(blob);
-  const link = Object.assign(document.createElement("a"), { href: url, download: name });
-  document.body.append(link);
-  link.click();
-  link.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 30_000);
-}

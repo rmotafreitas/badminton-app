@@ -4,7 +4,7 @@
  * × overlay on/off — with a live, scrubbable preview of exactly what the file
  * will look like (same draw code as the exporter). Then share or download.
  */
-import { CircleCheck, Clapperboard, Download, Share2, X } from "lucide-react";
+import { CheckCircleIcon, DownloadSimpleIcon, FilmSlateIcon, ShareNetworkIcon, XIcon } from "@phosphor-icons/react";
 import { Button } from "@/shared/ui/button";
 import { Progress } from "@/shared/ui/progress";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -256,23 +256,23 @@ export function ExportDialog({
         <div className="sticky top-0 z-10 flex items-center justify-between border-b bg-inherit px-4 py-3">
           <h2 className="font-semibold">{d.title}</h2>
           <Button type="button" size="icon" variant="ghost" onClick={close} aria-label={d.cancel}>
-            <X />
+            <XIcon />
           </Button>
         </div>
 
         {done ? (
           <div className="p-6 space-y-4 text-center">
-            <CircleCheck className="mx-auto size-12 text-primary" aria-hidden />
+            <CheckCircleIcon className="mx-auto size-12 text-primary" aria-hidden />
             <p className="font-semibold">{d.ready}</p>
             <p className="text-sm break-all text-muted-foreground">{done.name}</p>
             <div className="flex flex-col justify-center gap-2 sm:flex-row">
               {canShareFile(done.blob, done.name) && (
                 <Button onClick={() => void shareFile(done.blob, done.name)}>
-                  <Share2 /> {t.session.share}
+                  <ShareNetworkIcon /> {t.session.share}
                 </Button>
               )}
               <Button variant="outline" onClick={() => downloadFile(done.blob, done.name)}>
-                <Download /> {t.session.download}
+                <DownloadSimpleIcon /> {t.session.download}
               </Button>
               <Button variant="ghost" onClick={() => setDone(null)}>
                 {d.again}
@@ -490,7 +490,7 @@ export function ExportDialog({
                   {empty ? d.nothing : `${d.length} ~${clock(plan.duration)}`}
                 </span>
                 <Button disabled={empty} onClick={() => void start()}>
-                  <Clapperboard /> {d.start}
+                  <FilmSlateIcon /> {d.start}
                 </Button>
               </div>
             )}

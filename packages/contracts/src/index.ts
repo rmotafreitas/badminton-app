@@ -5,5 +5,6 @@ export * from "./games";
 export * from "./identity";
 export * from "./profiles";
 export * from "./rally";
+export * from "./recap";
 export * from "./registrations";
 export * from "./training";

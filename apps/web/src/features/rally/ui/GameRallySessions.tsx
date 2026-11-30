@@ -1,7 +1,7 @@
 /** Game page → analysed sessions linked to this game. */
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { ChevronRight, Video } from "lucide-react";
+import { CaretRightIcon, VideoCameraIcon } from "@phosphor-icons/react";
 import { useAppContext } from "@/app/context";
 import { gameRallyQuery } from "@/features/rally/api";
 import { useDictionary, useLanguage } from "@/shared/i18n";
@@ -18,7 +18,7 @@ export function GameRallySessions({ gameId }: { gameId: string }) {
     <Card className="gap-2">
       <CardHeader>
         <CardTitle className="flex items-center gap-2">
-          <Video className="size-4 text-primary" /> {t.title}
+          <VideoCameraIcon className="size-4 text-primary" /> {t.title}
         </CardTitle>
       </CardHeader>
       <CardContent className="divide-y px-2">
@@ -39,7 +39,7 @@ export function GameRallySessions({ gameId }: { gameId: string }) {
                 </div>
               )}
             </div>
-            <ChevronRight className="size-4 text-muted-foreground" />
+            <CaretRightIcon className="size-4 text-muted-foreground" />
           </Link>
         ))}
       </CardContent>

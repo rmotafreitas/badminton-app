@@ -1,5 +1,5 @@
 import { Link } from "@tanstack/react-router";
-import { CalendarCheck, ChevronRight, ClipboardList, Plus, Timer, Video } from "lucide-react";
+import { CalendarCheckIcon, CaretRightIcon, ClipboardTextIcon, PlusIcon, TimerIcon, VideoCameraIcon } from "@phosphor-icons/react";
 import { useState } from "react";
 import { useCloseOnNavigate } from "@/shared/hooks/use-close-on-navigate";
 import { useDictionary } from "@/shared/i18n";
@@ -11,10 +11,10 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 function useActions() {
   const t = useDictionary().ui.games;
   return [
-    { to: "/score", search: {}, icon: Timer, title: t.keepScore, hint: t.keepScoreHint, primary: true },
-    { to: "/games", search: { new: true }, icon: ClipboardList, title: t.enterResult, hint: t.enterResultHint },
-    { to: "/training-review", search: {}, icon: CalendarCheck, title: t.logTraining, hint: t.logTrainingHint },
-    { to: "/analysis/record", search: {}, icon: Video, title: t.recordRally, hint: t.recordRallyHint },
+    { to: "/score", search: {}, icon: TimerIcon, title: t.keepScore, hint: t.keepScoreHint, primary: true },
+    { to: "/games", search: { new: true }, icon: ClipboardTextIcon, title: t.enterResult, hint: t.enterResultHint },
+    { to: "/training-review", search: {}, icon: CalendarCheckIcon, title: t.logTraining, hint: t.logTrainingHint },
+    { to: "/analysis/record", search: {}, icon: VideoCameraIcon, title: t.recordRally, hint: t.recordRallyHint },
   ] as const;
 }
 
@@ -28,7 +28,7 @@ export function QuickActionsSheet() {
     <Drawer open={open} onOpenChange={setOpen}>
       <DrawerTrigger asChild>
         <Button size="icon" className="tap-target h-11 w-14 rounded-2xl short:h-9 short:w-12" aria-label={dict.nav.newGame} onClick={() => tick()}>
-          <Plus className="size-6" />
+          <PlusIcon className="size-6" />
         </Button>
       </DrawerTrigger>
       <DrawerContent>
@@ -52,7 +52,7 @@ export function QuickActionsSheet() {
                 <span className="block font-semibold">{a.title}</span>
                 <span className={"block text-sm " + ("primary" in a ? "opacity-85" : "text-muted-foreground")}>{a.hint}</span>
               </span>
-              <ChevronRight className="size-5 opacity-60" />
+              <CaretRightIcon className="size-5 opacity-60" />
             </Link>
           ))}
         </nav>
@@ -69,7 +69,7 @@ export function QuickActionsMenu() {
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
         <Button size="sm">
-          <Plus /> {dict.nav.newGame}
+          <PlusIcon /> {dict.nav.newGame}
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-72">

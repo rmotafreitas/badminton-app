@@ -1,4 +1,5 @@
-import type { Badge, Club, ClubDetail, Game, Profile, RallySession, SessionUser, TrainingReview, UserSummary } from "@bb/contracts";
+import type { Badge, Club, ClubDetail, Recap, RecapGameRef, Game, Profile, RallySession, SessionUser, TrainingReview, UserSummary } from "@bb/contracts";
+import type { RecapView } from "@bb/application";
 import {
   type Badge as BadgeEntity,
   type Club as ClubEntity,
@@ -69,6 +70,55 @@ export const presentBadge = (b: BadgeEntity): Badge => ({
   thresholds: [...b.thresholds],
   value: b.value,
   earned: b.earned.map((t) => ({ level: t.level, gameId: t.gameId, playedAt: iso(t.playedAt) })),
+});
+
+const presentRef = <T extends { playedAt: Date; sets: readonly (readonly [number, number])[]; partnerIds: readonly string[]; opponentIds: readonly string[] }>(
+  g: T,
+): Omit<T, "playedAt" | "sets" | "partnerIds" | "opponentIds"> & Pick<RecapGameRef, "playedAt" | "sets" | "partnerIds" | "opponentIds"> => ({
+  ...g,
+  playedAt: iso(g.playedAt),
+  sets: g.sets.map(([a, b]) => [a, b] as [number, number]),
+  partnerIds: [...g.partnerIds],
+  opponentIds: [...g.opponentIds],
+});
+
+export const presentRecap = ({ recap: r, player, club, people }: RecapView): Recap => ({
+  period: { kind: r.period.kind, year: r.period.year, month: r.period.kind === "month" ? r.period.month : null },
+  final: r.final,
+  player: {
+    id: player.userId,
+    name: player.name,
+    photoUrl: profileImageUrl(player.userId, "photo", player.photoVersion),
+    bannerUrl: profileImageUrl(player.userId, "banner", player.bannerVersion),
+  },
+  club: club ? { id: club.id, name: club.name, pictureUrl: clubImageUrl(club.id, "picture", club.pictureVersion) } : null,
+  people: people.map((p) => ({ id: p.id, name: p.name, photoUrl: profileImageUrl(p.id, "photo", p.photoVersion) })),
+  totals: { ...r.totals },
+  previous: { ...r.previous },
+  rating: { singles: r.rating.singles, doubles: r.rating.doubles },
+  peakRating: r.peakRating,
+  months: r.months ? [...r.months] : null,
+  bestMonth: r.bestMonth,
+  when: { byWeekday: [...r.when.byWeekday], byHour: [...r.when.byHour], weekday: r.when.weekday, timeOfDay: r.when.timeOfDay },
+  partners: r.partners.map((p) => ({ ...p })),
+  rivals: r.rivals.map((p) => ({ ...p })),
+  bestWin: r.bestWin ? presentRef(r.bestWin) : null,
+  featured: r.featured ? ("game" in r.featured ? { ...r.featured, game: presentRef(r.featured.game) } : { ...r.featured }) : null,
+  longestGame: r.longestGame ? presentRef(r.longestGame) : null,
+  closestGame: r.closestGame ? presentRef(r.closestGame) : null,
+  playerType: r.playerType,
+  training: { ...r.training },
+  badges: r.badges.map((b) => ({ ...b })),
+  clubStats: r.club
+    ? {
+        ranks: { singles: r.club.ranks.singles, doubles: r.club.ranks.doubles },
+        activity: r.club.activity,
+        share: r.club.share,
+        totals: r.club.totals,
+        mostActive: r.club.mostActive,
+        biggestUpset: r.club.biggestUpset ? { ...r.club.biggestUpset, playedAt: iso(r.club.biggestUpset.playedAt) } : null,
+      }
+    : null,
 });
 
 export const presentGame = (g: GameWithPlayers): Game => {

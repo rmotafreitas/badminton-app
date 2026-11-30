@@ -54,6 +54,28 @@ describe("registering games", () => {
     expect((await api.as(a).games.badges({ playerId: b.id }).get()).data?.find((x) => x.id === "winner")?.level).toBe(0);
   });
 
+  it("a recap is the caller's own month, in their time zone, with the club around them", async () => {
+    const api = testApi();
+    const { club, a, b } = club4(api);
+    await api.as(a).games.post(singles(club.id, a.id, b.id));
+    const now = api.store.clock.now();
+    const period = `${now.getUTCFullYear()}-${String(now.getUTCMonth() + 1).padStart(2, "0")}`;
+    const res = await api.as(a).games.recap.get({ query: { period, tz: "UTC" } });
+    expect(res.status).toBe(200);
+    expect(res.data).toMatchObject({
+      period: { kind: "month", month: now.getUTCMonth() + 1 },
+      final: false,
+      player: { id: a.id, name: "Ana" },
+      club: { id: club.id, name: "CFBG" },
+      totals: { games: 1, wins: 1 },
+      clubStats: { share: { mine: 1, total: 1 }, activity: { rank: 1, of: 2 } },
+      rivals: [{ id: b.id, games: 1, wins: 1, losses: 0 }],
+    });
+    expect(res.data?.people.map((p) => p.name)).toContain("Bea");
+    expect((await api.as(a).games.recap.get({ query: { period: "2026-13", tz: "UTC" } })).status).toBe(400);
+    expect((await api.as(a).games.recap.get({ query: { period, tz: "Mars/Olympus" } })).status).toBe(400);
+  });
+
   it("a quick result (points) is one set", async () => {
     const api = testApi();
     const { club, a, b } = club4(api);

@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { ChevronRight, Database } from "lucide-react";
+import { CaretRightIcon, DatabaseIcon } from "@phosphor-icons/react";
 import { useAppContext } from "@/app/context";
 import { Page, PageHeader } from "@/shared/components/page-header";
 import { useDictionary } from "@/shared/i18n";
@@ -30,7 +30,7 @@ export function DataIndexPage() {
         <Empty className="border">
           <EmptyHeader>
             <EmptyMedia variant="icon">
-              <Database />
+              <DatabaseIcon />
             </EmptyMedia>
             <EmptyTitle>{dict.data.title}</EmptyTitle>
             <EmptyDescription>{dict.data.noTables}</EmptyDescription>
@@ -52,7 +52,7 @@ export function DataIndexPage() {
                       {t.scope === "club" ? dict.data.clubScope : dict.data.allScope}
                     </Badge>
                   </span>
-                  <ChevronRight className="size-4 text-muted-foreground" />
+                  <CaretRightIcon className="size-4 text-muted-foreground" />
                 </Link>
               </Card>
             );

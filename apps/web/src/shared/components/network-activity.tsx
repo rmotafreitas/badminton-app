@@ -1,5 +1,5 @@
 import { useIsFetching, useIsMutating } from "@tanstack/react-query";
-import { Loader2 } from "lucide-react";
+import { SpinnerGapIcon } from "@phosphor-icons/react";
 import { useEffect, useState } from "react";
 import { useOnline } from "@/shared/hooks/use-online";
 import { useDictionary } from "@/shared/i18n";
@@ -42,7 +42,7 @@ export function NetworkActivity() {
           role="status"
           className="fixed left-1/2 top-[calc(env(safe-area-inset-top)+0.625rem)] z-[60] flex -translate-x-1/2 items-center gap-2 rounded-full border bg-background/95 px-3 py-1.5 text-xs font-medium shadow-md backdrop-blur animate-in fade-in slide-in-from-top-2"
         >
-          <Loader2 className="size-3.5 animate-spin text-primary" aria-hidden />
+          <SpinnerGapIcon className="size-3.5 animate-spin text-primary" aria-hidden />
           {dict.errors.waking}
         </div>
       )}

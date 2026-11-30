@@ -1,6 +1,6 @@
 import type { SessionUser } from "@bb/contracts";
 import { useNavigate } from "@tanstack/react-router";
-import { ChevronsUpDown, Download, Languages, LogOut, Monitor, Moon, Sun, UserRound } from "lucide-react";
+import { CaretUpDownIcon, DownloadSimpleIcon, MonitorIcon, MoonIcon, SignOutIcon, SunIcon, TranslateIcon, UserIcon } from "@phosphor-icons/react";
 import { useInstallAction } from "@/features/install";
 import { useAppContext } from "@/app/context";
 import { signOut } from "@/features/auth";
@@ -40,7 +40,7 @@ export function AccountMenu({ user }: { user: SessionUser }) {
             <span className="truncate font-medium">{user.name || user.email || user.phone}</span>
             <span className="truncate text-xs text-muted-foreground">{dict.roles[user.roles[0] ?? "PLAYER"]}</span>
           </div>
-          <ChevronsUpDown className="ml-auto size-4" />
+          <CaretUpDownIcon className="ml-auto size-4" />
         </SidebarMenuButton>
       </DropdownMenuTrigger>
       <DropdownMenuContent className="w-60 rounded-xl" side={isMobile ? "bottom" : "right"} align="end" sideOffset={6}>
@@ -52,30 +52,30 @@ export function AccountMenu({ user }: { user: SessionUser }) {
         </DropdownMenuLabel>
         <DropdownMenuSeparator />
         <DropdownMenuItem onSelect={() => void navigate({ to: "/profile" })}>
-          <UserRound /> {dict.account.myProfile}
+          <UserIcon /> {dict.account.myProfile}
         </DropdownMenuItem>
         <DropdownMenuSub>
           <DropdownMenuSubTrigger>
-            <Sun className="dark:hidden" />
-            <Moon className="hidden dark:block" /> {dict.account.theme}
+            <SunIcon className="dark:hidden" />
+            <MoonIcon className="hidden dark:block" /> {dict.account.theme}
           </DropdownMenuSubTrigger>
           <DropdownMenuSubContent>
             <DropdownMenuRadioGroup value={theme} onValueChange={(v) => setTheme(v as Theme)}>
               <DropdownMenuRadioItem value="light">
-                <Sun /> {dict.account.light}
+                <SunIcon /> {dict.account.light}
               </DropdownMenuRadioItem>
               <DropdownMenuRadioItem value="dark">
-                <Moon /> {dict.account.dark}
+                <MoonIcon /> {dict.account.dark}
               </DropdownMenuRadioItem>
               <DropdownMenuRadioItem value="system">
-                <Monitor /> {dict.account.system}
+                <MonitorIcon /> {dict.account.system}
               </DropdownMenuRadioItem>
             </DropdownMenuRadioGroup>
           </DropdownMenuSubContent>
         </DropdownMenuSub>
         <DropdownMenuSub>
           <DropdownMenuSubTrigger>
-            <Languages /> {dict.account.language}
+            <TranslateIcon /> {dict.account.language}
           </DropdownMenuSubTrigger>
           <DropdownMenuSubContent>
             <DropdownMenuRadioGroup value={lang} onValueChange={(v) => setLanguage(v as "pt-PT" | "en-US")}>
@@ -86,7 +86,7 @@ export function AccountMenu({ user }: { user: SessionUser }) {
         </DropdownMenuSub>
         {!install.installed && (
           <DropdownMenuItem onSelect={() => void run()}>
-            <Download /> {dict.install.menuItem}
+            <DownloadSimpleIcon /> {dict.install.menuItem}
           </DropdownMenuItem>
         )}
         <DropdownMenuSeparator />
@@ -97,7 +97,7 @@ export function AccountMenu({ user }: { user: SessionUser }) {
             await navigate({ to: "/login", replace: true });
           }}
         >
-          <LogOut /> {dict.account.signOut}
+          <SignOutIcon /> {dict.account.signOut}
         </DropdownMenuItem>
       </DropdownMenuContent>
       {guide}

@@ -1,11 +1,12 @@
 import type { RegistrationCategory, RegistrationSheet } from "@bb/contracts";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { CheckCircle2, Clock3, Download, FileSignature, Pencil, ShieldCheck } from "lucide-react";
+import { CheckCircleIcon, ClockIcon, DownloadSimpleIcon, IdentificationCardIcon, ListChecksIcon, PencilSimpleIcon, ShieldCheckIcon, SignatureIcon } from "@phosphor-icons/react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { useAppContext } from "@/app/context";
 import { isApiError } from "@/app/api";
 import { Page, PageHeader } from "@/shared/components/page-header";
+import { TitleIcon } from "@/shared/components/icons";
 import { useDictionary, useLanguage } from "@/shared/i18n";
 import { fmt } from "@/shared/i18n/ui";
 import { formatDate } from "@/shared/lib/format";
@@ -27,7 +28,8 @@ import { Skeleton } from "@/shared/ui/skeleton";
 import { Spinner } from "@/shared/ui/spinner";
 import { eraseMyDetails, invalidateRegistrations, myRegistrationQuery, prepareRegistration, registrationKeys } from "./api";
 import { DetailsSheet, PERSON_KEYS } from "./details-sheet";
-import { buildFormPdf, fileName, saveOrShare } from "./download";
+import { saveOrShare } from "@/shared/lib/share";
+import { buildFormPdf, fileName } from "./download";
 
 export const CATEGORIES: RegistrationCategory[] = ["ATLETA", "FORMACAO", "PRATICANTE", "SOCIO"];
 
@@ -85,12 +87,12 @@ function StatusCard({ sheet }: { sheet: RegistrationSheet }) {
   const { lang } = useLanguage();
   const r = sheet.registration;
   const [Icon, text, tone] = !r
-    ? [FileSignature, t.statusNone, "text-muted-foreground"]
+    ? [SignatureIcon, t.statusNone, "text-muted-foreground"]
     : r.status === "approved"
-      ? [ShieldCheck, fmt(t.statusApproved, { date: formatDate(r.approvedAt as string, lang) }), "text-primary"]
+      ? [ShieldCheckIcon, fmt(t.statusApproved, { date: formatDate(r.approvedAt as string, lang) }), "text-primary"]
       : r.status === "received"
-        ? [CheckCircle2, t.statusReceived, "text-primary"]
-        : [Clock3, t.statusPending, "text-amber-600 dark:text-amber-400"];
+        ? [CheckCircleIcon, t.statusReceived, "text-primary"]
+        : [ClockIcon, t.statusPending, "text-amber-600 dark:text-amber-400"];
   return (
     <Card className="py-4">
       <CardContent className="flex items-center gap-3">
@@ -114,12 +116,14 @@ export function RegistrationView({ sheet, userId }: { sheet: RegistrationSheet; 
       <StatusCard sheet={sheet} />
       <Card>
         <CardHeader>
-          <CardTitle>{t.categories}</CardTitle>
+          <CardTitle className="flex items-center gap-2">
+            <TitleIcon icon={ListChecksIcon} /> {t.categories}
+          </CardTitle>
         </CardHeader>
         <CardContent className="space-y-4">
           <CategoryChips value={approved ? [...(sheet.registration?.categories ?? [])] : categories} onChange={setCategories} disabled={approved} />
           <Button className="h-12 w-full text-base sm:w-auto" disabled={download.isPending || (!approved && categories.length === 0)} onClick={() => download.mutate(approved ? [...(sheet.registration?.categories ?? [])] : categories)}>
-            {download.isPending ? <Spinner /> : <Download />} {download.isPending ? t.generating : t.download}
+            {download.isPending ? <Spinner /> : <DownloadSimpleIcon />} {download.isPending ? t.generating : t.download}
           </Button>
           {!approved && categories.length === 0 && <p className="text-sm text-muted-foreground">{t.categoryNeeded}</p>}
         </CardContent>
@@ -127,11 +131,13 @@ export function RegistrationView({ sheet, userId }: { sheet: RegistrationSheet; 
       <Card>
         <CardHeader className="flex flex-row items-start justify-between gap-3">
           <div className="space-y-1.5">
-            <CardTitle>{t.details}</CardTitle>
+            <CardTitle className="flex items-center gap-2">
+              <TitleIcon icon={IdentificationCardIcon} /> {t.details}
+            </CardTitle>
             <CardDescription>{t.detailsHint}</CardDescription>
           </div>
           <Button variant="outline" onClick={() => setEditing(true)}>
-            <Pencil /> {t.editDetails}
+            <PencilSimpleIcon /> {t.editDetails}
           </Button>
         </CardHeader>
         <CardContent className="space-y-3">
@@ -174,7 +180,7 @@ export function RegistrationPage() {
         <Empty className="border">
           <EmptyHeader>
             <EmptyMedia variant="icon">
-              <FileSignature />
+              <SignatureIcon />
             </EmptyMedia>
             <EmptyTitle>{t.title}</EmptyTitle>
             <EmptyDescription>{t.noClub}</EmptyDescription>

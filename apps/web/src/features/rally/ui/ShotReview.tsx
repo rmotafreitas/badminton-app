@@ -3,7 +3,7 @@
  * jump the video to a shot. Edits are a draft until saved; stats recompute
  * live from the draft.
  */
-import { BadgeCheck, Clapperboard, Plus, Undo2, X } from "lucide-react";
+import { ArrowUUpLeftIcon, FilmSlateIcon, PlusIcon, SealCheckIcon, XIcon } from "@phosphor-icons/react";
 import type { AnalysisResult, Corrections, PlayerId, ShotType } from "@/features/rally/engine/types";
 import { type ClipScope, clock, stamp } from "@/features/rally/media/clips";
 import { useDictionary } from "@/shared/i18n";
@@ -48,7 +48,7 @@ export function ShotReview({ effective, draft, onDraft, names, onSeek, onAdd, on
         <div className="flex flex-wrap items-center justify-between gap-2">
           {onAdd && (
             <Button size="sm" variant="outline" onClick={onAdd}>
-              <Plus /> {t.session.addShot}
+              <PlusIcon /> {t.session.addShot}
             </Button>
           )}
           <div className="flex items-center gap-2">
@@ -75,7 +75,7 @@ export function ShotReview({ effective, draft, onDraft, names, onSeek, onAdd, on
             </div>
             {onClip && (
               <Button size="sm" variant="ghost" onClick={() => onClip({ kind: "rallies", ids: [rally.id] })} title={t.exportDialog.clip}>
-                <Clapperboard /> {t.exportDialog.clip}
+                <FilmSlateIcon /> {t.exportDialog.clip}
               </Button>
             )}
           </div>
@@ -139,7 +139,7 @@ export function ShotReview({ effective, draft, onDraft, names, onSeek, onAdd, on
                     </td>
                     <td className="py-1.5 text-right whitespace-nowrap">
                       <div className="inline-flex items-center gap-0.5">
-                        {s.reviewed && <BadgeCheck className="mr-1 size-4 text-primary" aria-label={t.session.reviewed} />}
+                        {s.reviewed && <SealCheckIcon className="mr-1 size-4 text-primary" aria-label={t.session.reviewed} />}
                         {onClip && !s.deleted && (
                           <Button
                             size="icon"
@@ -149,7 +149,7 @@ export function ShotReview({ effective, draft, onDraft, names, onSeek, onAdd, on
                             title={t.exportDialog.clip}
                             aria-label={`${t.exportDialog.clip} ${stamp(s.t)}`}
                           >
-                            <Clapperboard />
+                            <FilmSlateIcon />
                           </Button>
                         )}
                         {!readOnly && (
@@ -161,7 +161,7 @@ export function ShotReview({ effective, draft, onDraft, names, onSeek, onAdd, on
                             title={s.deleted ? t.session.restore : t.session.remove}
                             aria-label={s.deleted ? t.session.restore : t.session.remove}
                           >
-                            {s.deleted ? <Undo2 /> : <X />}
+                            {s.deleted ? <ArrowUUpLeftIcon /> : <XIcon />}
                           </Button>
                         )}
                       </div>

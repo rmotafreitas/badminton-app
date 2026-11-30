@@ -6,6 +6,8 @@ import {
   IdSchema,
   BadgeListSchema,
   RatingHistorySchema,
+  RecapQuerySchema,
+  RecapSchema,
   RegisterGameBodySchema,
   UpdateGameBodySchema,
 } from "@bb/contracts";
@@ -13,7 +15,7 @@ import { Elysia } from "elysia";
 import { z } from "zod";
 import type { Authentication } from "@/http";
 import type { ApiDeps } from "@/modules/deps";
-import { presentBadge, presentGame } from "@/modules/presenters";
+import { presentBadge, presentGame, presentRecap } from "@/modules/presenters";
 
 const errors = { 401: ErrorResponseSchema, 403: ErrorResponseSchema, 404: ErrorResponseSchema, 422: ErrorResponseSchema };
 const list = { 200: GameListSchema, ...errors };
@@ -57,6 +59,12 @@ export function gameRoutes(auth: Authentication, deps: ApiDeps) {
         return { singles: points(history.singles), doubles: points(history.doubles) };
       },
       { auth: true, params: z.object({ playerId: IdSchema }), response: { 200: RatingHistorySchema, ...errors } },
+    )
+    .get(
+      "/recap",
+      async ({ actor, query }) => presentRecap(await deps.getMyRecap.execute({ actor, period: query.period ?? "", timeZone: query.tz ?? "UTC" })),
+      // Optional here so an anonymous caller gets 401 before any validation; the use case refuses bad values (400).
+      { auth: true, query: RecapQuerySchema.partial(), response: { 200: RecapSchema, 400: ErrorResponseSchema, ...errors } },
     )
     .get(
       "/badges/:playerId",

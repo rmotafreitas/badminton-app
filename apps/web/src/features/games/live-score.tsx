@@ -1,7 +1,7 @@
 import type { ClubMember, GameType, SessionUser } from "@bb/contracts";
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { ArrowLeftRight, MoreVertical, RotateCcw, Trash2, Trophy, UserPlus, X } from "lucide-react";
+import { ArrowCounterClockwiseIcon, ArrowsLeftRightIcon, DotsThreeVerticalIcon, TrashIcon, TrophyIcon, UserPlusIcon, XIcon } from "@phosphor-icons/react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { useAppContext } from "@/app/context";
@@ -195,7 +195,7 @@ export function LiveScorePage({ user }: { user: SessionUser }) {
         >
           {m ? <PlayerAvatar id={m.id} name={m.name} photoUrl={m.photoUrl} className="size-9" /> : (
             <span className="flex size-9 items-center justify-center rounded-full bg-muted">
-              <UserPlus className="size-4" />
+              <UserPlusIcon className="size-4" />
             </span>
           )}
           <span className="truncate font-medium">{m ? m.name : dict.games.addPlayer}</span>
@@ -206,7 +206,7 @@ export function LiveScorePage({ user }: { user: SessionUser }) {
       <div className="fixed inset-0 z-50 flex flex-col bg-background pt-safe pb-safe px-safe">
         <div className="flex h-14 items-center gap-2 px-2">
           <Button variant="ghost" size="icon" className="size-11" aria-label={dict.common.close} onClick={exit}>
-            <X className="size-6" />
+            <XIcon className="size-6" />
           </Button>
           <h1 className="text-lg font-semibold">{dict.games.keepScore}</h1>
         </div>
@@ -313,7 +313,7 @@ export function LiveScorePage({ user }: { user: SessionUser }) {
     <div className="fixed inset-0 z-50 flex flex-col overscroll-none bg-background pt-safe pb-safe px-safe select-none">
       <div className="flex h-14 shrink-0 items-center gap-2 px-2">
         <Button variant="ghost" size="icon" className="size-11" aria-label={dict.common.close} onClick={exit}>
-          <X className="size-6" />
+          <XIcon className="size-6" />
         </Button>
         <div className="min-w-0 flex-1 text-center">
           <div className="text-sm font-semibold">{fmt(t.gameN, { n: state.gameNumber })}</div>
@@ -324,18 +324,18 @@ export function LiveScorePage({ user }: { user: SessionUser }) {
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <Button variant="ghost" size="icon" className="size-11" aria-label={t.menu}>
-              <MoreVertical className="size-6" />
+              <DotsThreeVerticalIcon className="size-6" />
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="w-56">
             <DropdownMenuItem className="h-11" onSelect={() => setSaved((s) => ({ ...s, swapped: !s.swapped }))}>
-              <ArrowLeftRight /> {t.swapSides}
+              <ArrowsLeftRightIcon /> {t.swapSides}
             </DropdownMenuItem>
             <DropdownMenuItem className="h-11" onSelect={() => setSaving(true)}>
-              <Trophy /> {t.finishNow}
+              <TrophyIcon /> {t.finishNow}
             </DropdownMenuItem>
             <DropdownMenuItem className="h-11" variant="destructive" onSelect={discard}>
-              <Trash2 /> {t.discard}
+              <TrashIcon /> {t.discard}
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
@@ -349,7 +349,7 @@ export function LiveScorePage({ user }: { user: SessionUser }) {
           <div className="absolute inset-0 flex items-end bg-background/70 p-4 backdrop-blur-sm">
             <div role="alertdialog" aria-label={state.matchWinner ? t.matchOver : t.gameOver} className="w-full space-y-4 rounded-3xl border bg-card p-5 shadow-xl">
               <div className="space-y-1 text-center">
-                <Trophy className="mx-auto size-8 text-gold-foreground dark:text-gold" />
+                <TrophyIcon className="mx-auto size-8 text-gold-foreground dark:text-gold" />
                 <p className="text-xl font-bold">
                   {state.matchWinner
                     ? fmt(t.wins, { team: label(state.matchWinner === 1 ? "team1" : "team2"), score: `${state.gamesWon.a}–${state.gamesWon.b}` })
@@ -367,7 +367,7 @@ export function LiveScorePage({ user }: { user: SessionUser }) {
                   {t.saveGame}
                 </Button>
                 <Button variant="ghost" className="h-12" onClick={() => setSaved((s) => ({ ...s, match: undo(s.match) }))}>
-                  <RotateCcw /> {t.undoLast}
+                  <ArrowCounterClockwiseIcon /> {t.undoLast}
                 </Button>
               </div>
             </div>
@@ -385,7 +385,7 @@ export function LiveScorePage({ user }: { user: SessionUser }) {
             setSaved((s) => ({ ...s, match: undo(s.match) }));
           }}
         >
-          <RotateCcw className="size-5" /> {t.undo}
+          <ArrowCounterClockwiseIcon className="size-5" /> {t.undo}
         </Button>
         <Button variant="secondary" className="h-14 px-5 text-base" onClick={() => setSaving(true)} disabled={saved.match.rallies.length === 0}>
           {t.finish}

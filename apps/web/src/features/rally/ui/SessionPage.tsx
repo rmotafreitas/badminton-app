@@ -4,7 +4,7 @@
  */
 import { useQuery } from "@tanstack/react-query";
 import { Link, Navigate, useNavigate } from "@tanstack/react-router";
-import { ArrowLeft, Download, Frame, Link2, ListChecks, Pencil, Pin, PinOff, Share2, Trash2 } from "lucide-react";
+import { ArrowLeftIcon, DownloadSimpleIcon, FrameCornersIcon, LinkSimpleIcon, ListChecksIcon, PencilSimpleIcon, PushPinIcon, PushPinSlashIcon, ShareNetworkIcon, TrashIcon } from "@phosphor-icons/react";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { useAppContext } from "@/app/context";
 import { useSessionUser } from "@/features/auth";
@@ -269,7 +269,7 @@ export default function SessionPage({ clientKey, serverId: routeServerId }: { cl
       <div className="space-y-3">
         <Button variant="ghost" size="sm" asChild className="-ml-2">
           <Link to="/analysis">
-            <ArrowLeft /> {t.title}
+            <ArrowLeftIcon /> {t.title}
           </Link>
         </Button>
         <div className="flex flex-col justify-between gap-4 md:flex-row md:items-end">
@@ -278,7 +278,7 @@ export default function SessionPage({ clientKey, serverId: routeServerId }: { cl
               <h1 className="truncate text-2xl font-semibold tracking-tight md:text-3xl">{title}</h1>
               {isOwner && (
                 <Button variant="ghost" size="icon" className="size-8 shrink-0" aria-label={t.session.rename} onClick={() => setRenaming(true)}>
-                  <Pencil />
+                  <PencilSimpleIcon />
                 </Button>
               )}
             </div>
@@ -313,7 +313,7 @@ export default function SessionPage({ clientKey, serverId: routeServerId }: { cl
             )}
             {effective && videoSrc && (
               <Button onClick={() => openExport()}>
-                <Share2 /> {t.session.export}
+                <ShareNetworkIcon /> {t.session.export}
               </Button>
             )}
           </div>
@@ -418,7 +418,7 @@ export default function SessionPage({ clientKey, serverId: routeServerId }: { cl
                 <span>{t.session.approx}</span>
                 {local?.hasLocalVideo && isOwner && (
                   <Button size="sm" variant="outline" onClick={openCornerEditor}>
-                    <Frame /> {t.session.adjustCourt}
+                    <FrameCornersIcon /> {t.session.adjustCourt}
                   </Button>
                 )}
               </div>
@@ -543,7 +543,7 @@ export default function SessionPage({ clientKey, serverId: routeServerId }: { cl
         <Card>
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
-              <ListChecks className="size-4 text-primary" /> {t.session.review}
+              <ListChecksIcon className="size-4 text-primary" /> {t.session.review}
             </CardTitle>
             <CardDescription>{t.session.reviewHint}</CardDescription>
           </CardHeader>
@@ -603,14 +603,14 @@ export default function SessionPage({ clientKey, serverId: routeServerId }: { cl
             {server.gameId && (
               <Button variant="link" asChild className="h-auto px-0">
                 <Link to="/games/$gameId" params={{ gameId: server.gameId }}>
-                  <Link2 /> {t.session.linkGame}
+                  <LinkSimpleIcon /> {t.session.linkGame}
                 </Link>
               </Button>
             )}
             {isOwner && server.hasVideo && (
               <div className="flex flex-wrap items-center gap-3">
                 <Button size="sm" variant="outline" onClick={() => void updateServer({ pinned: !server.pinned })}>
-                  {server.pinned ? <PinOff /> : <Pin />}
+                  {server.pinned ? <PushPinSlashIcon /> : <PushPinIcon />}
                   {server.pinned ? t.session.unpin : t.session.pin}
                 </Button>
                 <span className="text-xs text-muted-foreground">
@@ -642,7 +642,7 @@ export default function SessionPage({ clientKey, serverId: routeServerId }: { cl
               )
             }
           >
-            <Download /> {t.session.downloadAnalysis}
+            <DownloadSimpleIcon /> {t.session.downloadAnalysis}
           </Button>
         )}
         {local?.hasLocalVideo && local.upload.state === "done" && (
@@ -667,7 +667,7 @@ export default function SessionPage({ clientKey, serverId: routeServerId }: { cl
           <AlertDialog>
             <AlertDialogTrigger asChild>
               <Button size="sm" variant="outline" className="text-destructive hover:text-destructive">
-                <Trash2 /> {t.session.deleteEverywhere}
+                <TrashIcon /> {t.session.deleteEverywhere}
               </Button>
             </AlertDialogTrigger>
             <AlertDialogContent>

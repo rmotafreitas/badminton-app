@@ -1,6 +1,6 @@
 import type { Club } from "@bb/contracts";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { Building2, MapPin, Pencil, Plus, Trash2 } from "lucide-react";
+import { BuildingsIcon, MapPinIcon, PencilSimpleIcon, PlusIcon, TrashIcon } from "@phosphor-icons/react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { useAppContext } from "@/app/context";
@@ -121,7 +121,7 @@ export function ClubsPage() {
         description={dict.clubs.subtitle}
         actions={
           <Button onClick={() => setEditing("new")}>
-            <Plus /> {dict.clubs.new}
+            <PlusIcon /> {dict.clubs.new}
           </Button>
         }
       />
@@ -135,13 +135,13 @@ export function ClubsPage() {
         <Empty className="border">
           <EmptyHeader>
             <EmptyMedia variant="icon">
-              <Building2 />
+              <BuildingsIcon />
             </EmptyMedia>
             <EmptyTitle>{dict.clubs.empty}</EmptyTitle>
           </EmptyHeader>
           <EmptyContent>
             <Button onClick={() => setEditing("new")}>
-              <Plus /> {dict.clubs.new}
+              <PlusIcon /> {dict.clubs.new}
             </Button>
           </EmptyContent>
         </Empty>
@@ -158,16 +158,16 @@ export function ClubsPage() {
                   <div className="truncate font-semibold">{club.name}</div>
                   {club.location && (
                     <div className="flex items-center gap-1 truncate text-xs text-muted-foreground">
-                      <MapPin className="size-3" /> {club.location}
+                      <MapPinIcon className="size-3" /> {club.location}
                     </div>
                   )}
                 </div>
                 <div className="flex gap-1">
                   <Button size="icon" variant="ghost" aria-label={dict.common.edit} onClick={() => setEditing(club)}>
-                    <Pencil />
+                    <PencilSimpleIcon />
                   </Button>
                   <Button size="icon" variant="ghost" className="hover:text-destructive" aria-label={dict.common.delete} onClick={() => setDeleting(club)}>
-                    <Trash2 />
+                    <TrashIcon />
                   </Button>
                 </div>
               </CardContent>

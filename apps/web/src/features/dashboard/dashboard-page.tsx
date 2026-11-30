@@ -1,15 +1,17 @@
 import type { SessionUser } from "@bb/contracts";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { ArrowRight, CalendarCheck, Flame, MapPin, Plus, Swords, Trophy, Users } from "lucide-react";
+import { ArrowRightIcon, BarbellIcon, CalendarCheckIcon, ClockCounterClockwiseIcon, FireIcon, MapPinIcon, PlusIcon, RacquetIcon, RankingIcon, SwordIcon, TrophyIcon, UsersIcon } from "@phosphor-icons/react";
 import { type ReactNode, useMemo, useState } from "react";
 import { useAppContext } from "@/app/context";
 import { isStaff } from "@/features/auth";
 import { clubQuery } from "@/features/clubs";
 import { InstallCard } from "@/features/install";
+import { RecapCard } from "@/features/recap";
 import { clubGamesQuery, FormDots, GameFormDialog, GameRow, myGamesQuery, playerStats } from "@/features/games";
 import { trainingReviewsQuery } from "@/features/training";
 import { Page, PageHeader } from "@/shared/components/page-header";
+import { Duotone, TitleIcon } from "@/shared/components/icons";
 import { PlayerAvatar } from "@/shared/components/player-avatar";
 import { isRanked, Rating } from "@/shared/components/rating";
 import { useDictionary, useLanguage } from "@/shared/i18n";
@@ -31,7 +33,9 @@ function StatCard({ label, value, hint, icon, accent, loading }: { label: string
     <Card className="gap-3 py-5">
       <CardHeader className="px-5">
         <CardDescription className="flex items-center gap-2 text-xs font-medium tracking-wide uppercase">
-          <span className={cn("flex size-7 items-center justify-center rounded-md bg-primary/10 text-primary [&_svg]:size-4", accent)}>{icon}</span>
+          <span className={cn("flex size-7 items-center justify-center rounded-md bg-primary/10 text-primary [&_svg]:size-4", accent)}>
+            <Duotone>{icon}</Duotone>
+          </span>
           {label}
         </CardDescription>
       </CardHeader>
@@ -50,12 +54,14 @@ function RecentGames({ user, clubId, onRegister }: { user: SessionUser; clubId: 
   return (
     <Card className="gap-2 lg:col-span-2">
       <CardHeader>
-        <CardTitle>{dict.dashboard.recentGames}</CardTitle>
+        <CardTitle className="flex items-center gap-2">
+          <TitleIcon icon={ClockCounterClockwiseIcon} /> {dict.dashboard.recentGames}
+        </CardTitle>
         <CardDescription>{dict.dashboard.recentGamesHint}</CardDescription>
         <CardAction>
           <Button variant="ghost" size="sm" asChild>
             <Link to="/games">
-              {dict.common.seeAll} <ArrowRight />
+              {dict.common.seeAll} <ArrowRightIcon />
             </Link>
           </Button>
         </CardAction>
@@ -77,14 +83,14 @@ function RecentGames({ user, clubId, onRegister }: { user: SessionUser; clubId: 
           <Empty className="border-0">
             <EmptyHeader>
               <EmptyMedia variant="icon">
-                <Trophy />
+                <TrophyIcon />
               </EmptyMedia>
               <EmptyTitle>{dict.dashboard.noGames}</EmptyTitle>
               <EmptyDescription>{dict.dashboard.noGamesHint}</EmptyDescription>
             </EmptyHeader>
             <EmptyContent>
               <Button onClick={onRegister}>
-                <Plus /> {dict.games.register}
+                <PlusIcon /> {dict.games.register}
               </Button>
             </EmptyContent>
           </Empty>
@@ -117,18 +123,20 @@ function ClubCard({ clubId, viewerId }: { clubId: string; viewerId: string }) {
             <CardDescription className="flex items-center gap-3 text-xs">
               {club.data.location && (
                 <span className="flex items-center gap-1">
-                  <MapPin className="size-3" /> {club.data.location}
+                  <MapPinIcon className="size-3" /> {club.data.location}
                 </span>
               )}
               <span className="flex items-center gap-1">
-                <Users className="size-3" /> {fmt(dict.dashboard.membersCount, { n: club.data.members.length })}
+                <UsersIcon className="size-3" /> {fmt(dict.dashboard.membersCount, { n: club.data.members.length })}
               </span>
             </CardDescription>
           </div>
         </div>
       </CardHeader>
       <CardContent className="space-y-2">
-        <p className="text-xs font-medium tracking-wide text-muted-foreground uppercase">{dict.dashboard.topPlayers}</p>
+        <p className="flex items-center gap-1.5 text-xs font-medium tracking-wide text-muted-foreground uppercase">
+          <RankingIcon weight="duotone" className="size-4 text-primary" /> {dict.dashboard.topPlayers}
+        </p>
         {top.length === 0 && <p className="px-2 py-1.5 text-sm text-muted-foreground">{dict.dashboard.noRankedPlayers}</p>}
         <ol className="space-y-1">
           {top.map((m, i) => (
@@ -172,7 +180,9 @@ function TrainingCard() {
   return (
     <Card className="gap-4">
       <CardHeader>
-        <CardTitle>{dict.dashboard.trainingThisWeek}</CardTitle>
+        <CardTitle className="flex items-center gap-2">
+          <TitleIcon icon={BarbellIcon} /> {dict.dashboard.trainingThisWeek}
+        </CardTitle>
         <CardDescription>{fmt(dict.dashboard.sessionsLogged, { n: week.length })}</CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
@@ -188,7 +198,7 @@ function TrainingCard() {
         </div>
         <Button variant="outline" size="sm" className="w-full" asChild>
           <Link to="/training-review">
-            <CalendarCheck /> {dict.dashboard.logTraining}
+            <CalendarCheckIcon /> {dict.dashboard.logTraining}
           </Link>
         </Button>
       </CardContent>
@@ -217,16 +227,16 @@ export function DashboardPage({ user }: { user: SessionUser }) {
         <StatCard
           label={dict.dashboard.singlesRating}
           value={<Rating value={user.eloSingles} games={stats?.byType.SINGLES.total} />}
-          icon={<Trophy />}
+          icon={<TrophyIcon />}
           accent="bg-gold/20 text-gold-foreground dark:text-gold"
         />
-        <StatCard label={dict.dashboard.doublesRating} value={<Rating value={user.eloDoubles} games={stats?.byType.DOUBLES.total} />} icon={<Users />} />
+        <StatCard label={dict.dashboard.doublesRating} value={<Rating value={user.eloDoubles} games={stats?.byType.DOUBLES.total} />} icon={<UsersIcon />} />
         <StatCard
           label={dict.dashboard.played}
           value={stats?.total ?? 0}
           loading={!stats}
           hint={stats ? `${fmt(dict.games.record, { w: stats.wins, l: stats.losses })} · ${stats.winRate}%` : undefined}
-          icon={<Swords />}
+          icon={<RacquetIcon />}
         />
         <StatCard
           label={dict.dashboard.streak}
@@ -242,7 +252,7 @@ export function DashboardPage({ user }: { user: SessionUser }) {
             )
           }
           hint={stats && stats.form.length > 0 ? <FormDots form={stats.form.slice(0, 5)} /> : undefined}
-          icon={<Flame />}
+          icon={<FireIcon />}
         />
       </div>
 
@@ -250,6 +260,7 @@ export function DashboardPage({ user }: { user: SessionUser }) {
         <div className="grid gap-4 lg:grid-cols-3">
           <RecentGames user={user} clubId={user.clubId} onRegister={() => setRegistering(true)} />
           <div className="space-y-4">
+            <RecapCard user={user} />
             <ClubCard clubId={user.clubId} viewerId={user.id} />
             <TrainingCard />
           </div>
@@ -259,7 +270,7 @@ export function DashboardPage({ user }: { user: SessionUser }) {
           <Empty className="border lg:col-span-2">
             <EmptyHeader>
               <EmptyMedia variant="icon">
-                <Users />
+                <UsersIcon />
               </EmptyMedia>
               <EmptyTitle>{dict.dashboard.noClubTitle}</EmptyTitle>
               <EmptyDescription>{dict.dashboard.noClubBody}</EmptyDescription>

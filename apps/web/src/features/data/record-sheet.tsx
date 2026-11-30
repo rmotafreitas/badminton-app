@@ -1,7 +1,7 @@
 import type { DataRecord, DataRow, DataTable } from "@bb/contracts";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { ChevronRight, Pencil, Trash2 } from "lucide-react";
+import { CaretRightIcon, PencilSimpleIcon, TrashIcon } from "@phosphor-icons/react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { useAppContext } from "@/app/context";
@@ -57,7 +57,7 @@ function RelatedLinks({ table, rowId, clubId, onNavigate }: { table: DataTable; 
               <span>{label(r.label)}</span>
               <span className="flex items-center gap-1 text-muted-foreground">
                 {count === undefined ? <Skeleton className="h-4 w-6" /> : <span className="tabular">{count.toLocaleString(label.locale)}</span>}
-                <ChevronRight className="size-4" />
+                <CaretRightIcon className="size-4" />
               </span>
             </Link>
           );
@@ -65,7 +65,7 @@ function RelatedLinks({ table, rowId, clubId, onNavigate }: { table: DataTable; 
         {registration && (
           <Link to="/club-registrations" search={{ member: rowId }} className={linkRow} onClick={onNavigate}>
             <span>{dict.registration.clubTitle}</span>
-            <ChevronRight className="size-4 text-muted-foreground" />
+            <CaretRightIcon className="size-4 text-muted-foreground" />
           </Link>
         )}
       </div>
@@ -188,12 +188,12 @@ export function RecordSheet({
     <div key="viewing" className="flex w-full gap-2">
       {current.canDelete && (
         <Button key="delete" type="button" variant="outline" className="h-12 flex-1 text-base text-destructive hover:text-destructive" onClick={() => setConfirmDelete(true)}>
-          <Trash2 /> {deleteText}
+          <TrashIcon /> {deleteText}
         </Button>
       )}
       {current.canUpdate && current.editFields.length > 0 && (
         <Button key="edit" type="button" className="h-12 flex-1 text-base" onClick={startEdit}>
-          <Pencil /> {dict.common.edit}
+          <PencilSimpleIcon /> {dict.common.edit}
         </Button>
       )}
     </div>

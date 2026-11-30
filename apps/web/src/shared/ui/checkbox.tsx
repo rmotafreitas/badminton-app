@@ -1,6 +1,6 @@
 import * as React from "react"
 import { cn } from "@/shared/lib/utils"
-import { CheckIcon } from "lucide-react"
+import { CheckIcon } from "@phosphor-icons/react";
 import { Checkbox as CheckboxPrimitive } from "radix-ui"
 
 function Checkbox({

@@ -4,7 +4,7 @@
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { CircleAlert, CircleCheck, CircleHelp, CircleX, X } from "lucide-react";
+import { CheckCircleIcon, QuestionIcon, WarningCircleIcon, XCircleIcon, XIcon } from "@phosphor-icons/react";
 import { Button } from "@/shared/ui/button";
 import { useDictionary, useLanguage } from "@/shared/i18n";
 import { cameraFromHomography } from "@/features/rally/engine/geometry/camera";
@@ -50,7 +50,7 @@ function pickMime(): string | undefined {
 type Level = "ok" | "warn" | "bad" | "unknown";
 
 function CheckRow({ level, text }: { level: Level; text: string }) {
-  const Icon = { ok: CircleCheck, warn: CircleAlert, bad: CircleX, unknown: CircleHelp }[level];
+  const Icon = { ok: CheckCircleIcon, warn: WarningCircleIcon, bad: XCircleIcon, unknown: QuestionIcon }[level];
   const tone = { ok: "text-emerald-400", warn: "text-amber-400", bad: "text-red-400", unknown: "text-white/50" }[level];
   return (
     <li className="flex items-center gap-2">
@@ -538,7 +538,7 @@ export default function RecordPage() {
             className="absolute top-3 left-3 flex size-10 items-center justify-center rounded-full bg-black/50"
             aria-label="Close"
           >
-            <X className="size-5" aria-hidden />
+            <XIcon className="size-5" aria-hidden />
           </Link>
         )}
         {recording && (

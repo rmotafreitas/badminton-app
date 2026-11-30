@@ -1,6 +1,6 @@
 import type { DataField, DataRow, DataTable, DataValue, Role } from "@bb/contracts";
 import { useQuery } from "@tanstack/react-query";
-import { ChevronsUpDown, Plus, Search, X } from "lucide-react";
+import { CaretUpDownIcon, MagnifyingGlassIcon, PlusIcon, XIcon } from "@phosphor-icons/react";
 import { useState } from "react";
 import { useAppContext } from "@/app/context";
 import { useSessionUser } from "@/features/auth";
@@ -82,12 +82,12 @@ export function RefPicker({
         aria-label={label}
       >
         <span className={cn("truncate", !value && "text-muted-foreground")}>{value ? (current ?? value) : (placeholder ?? dict.data.pick)}</span>
-        <ChevronsUpDown className="size-4 opacity-50" />
+        <CaretUpDownIcon className="size-4 opacity-50" />
       </Button>
       <ResponsiveSheet open={open} onOpenChange={setOpen} title={label}>
         <div className="space-y-3">
           <div className="relative">
-            <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
+            <MagnifyingGlassIcon className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
             <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder={dict.data.search} className="h-11 pl-9" />
           </div>
           <div className="max-h-[50vh] space-y-1 overflow-y-auto">
@@ -152,7 +152,7 @@ function RefsInput({
                 aria-label={`${dict.data.remove} ${name(id)}`}
                 onClick={() => onChange(value.filter((v) => v !== id))}
               >
-                <X />
+                <XIcon />
               </Button>
             </li>
           ))}
@@ -208,14 +208,14 @@ function SetsInput({ value, onChange }: { value: Set[]; onChange: (sets: Set[]) 
           ))}
           {sets.length > 1 && (
             <Button type="button" variant="ghost" size="icon" className="size-11" aria-label={dict.data.remove} onClick={() => onChange(sets.filter((_, j) => j !== i))}>
-              <X />
+              <XIcon />
             </Button>
           )}
         </div>
       ))}
       {sets.length < 5 && (
         <Button type="button" variant="ghost" className="h-11" onClick={() => onChange([...sets, { team1Score: 21, team2Score: 0 }])}>
-          <Plus /> {dict.data.addSet}
+          <PlusIcon /> {dict.data.addSet}
         </Button>
       )}
       {picking && current && (

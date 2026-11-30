@@ -1,5 +1,5 @@
 import { createFileRoute, Link, useRouter } from "@tanstack/react-router";
-import { CircleAlert } from "lucide-react";
+import { WarningCircleIcon } from "@phosphor-icons/react";
 import { useEffect, useRef, useState } from "react";
 import { completeSignIn, startSession } from "@/features/auth";
 import { Brand } from "@/shared/components/logo";
@@ -39,7 +39,7 @@ function MagicLink() {
       <Brand />
       {failed ? (
         <div className="space-y-4">
-          <CircleAlert className="mx-auto size-10 text-destructive" />
+          <WarningCircleIcon className="mx-auto size-10 text-destructive" />
           <p className="text-muted-foreground">{dict.login.callbackFailed}</p>
           <Button asChild>
             <Link to="/login">{dict.login.backToLogin}</Link>

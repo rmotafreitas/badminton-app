@@ -4,7 +4,7 @@
  */
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { ChevronRight, Cloud, Smartphone, Upload, Video, WifiOff } from "lucide-react";
+import { CaretRightIcon, CloudIcon, DeviceMobileIcon, UploadSimpleIcon, VideoCameraIcon, WifiSlashIcon } from "@phosphor-icons/react";
 import { useMemo, useRef } from "react";
 import { useAppContext } from "@/app/context";
 import { rallySessionsQuery, rallyUsageQuery } from "@/features/rally/api";
@@ -54,7 +54,7 @@ function SessionThumb({ cloud }: { cloud?: boolean }) {
         cloud ? "bg-sky-500/10 text-sky-600 dark:text-sky-300" : "bg-primary/10 text-primary",
       )}
     >
-      {cloud ? <Cloud className="size-5" /> : <Video className="size-5" />}
+      {cloud ? <CloudIcon className="size-5" /> : <VideoCameraIcon className="size-5" />}
     </span>
   );
 }
@@ -104,7 +104,7 @@ export default function SessionsPage() {
               </Link>
             </Button>
             <Button variant="outline" onClick={() => fileRef.current?.click()} title={t.importHint}>
-              <Upload /> {t.import}
+              <UploadSimpleIcon /> {t.import}
             </Button>
             <input
               ref={fileRef}
@@ -122,7 +122,7 @@ export default function SessionsPage() {
 
       {!online && (
         <Alert>
-          <WifiOff />
+          <WifiSlashIcon />
           <AlertDescription>{t.offline}</AlertDescription>
         </Alert>
       )}
@@ -151,7 +151,7 @@ export default function SessionsPage() {
         <Empty className="border">
           <EmptyHeader>
             <EmptyMedia variant="icon">
-              <Video />
+              <VideoCameraIcon />
             </EmptyMedia>
             <EmptyTitle>{t.title}</EmptyTitle>
             <EmptyDescription>{t.empty}</EmptyDescription>
@@ -161,7 +161,7 @@ export default function SessionsPage() {
               <Link to="/analysis/record">{t.record}</Link>
             </Button>
             <Button variant="outline" onClick={() => fileRef.current?.click()}>
-              <Upload /> {t.import}
+              <UploadSimpleIcon /> {t.import}
             </Button>
           </EmptyContent>
         </Empty>
@@ -171,7 +171,7 @@ export default function SessionsPage() {
         <Card className="gap-2">
           <CardHeader>
             <CardTitle className="flex items-center gap-2 text-base">
-              <Smartphone className="size-4 text-muted-foreground" /> {t.onThisDevice}
+              <DeviceMobileIcon className="size-4 text-muted-foreground" /> {t.onThisDevice}
             </CardTitle>
           </CardHeader>
           <CardContent className="divide-y px-2">
@@ -206,7 +206,7 @@ export default function SessionsPage() {
                     {s.analysis.state === "failed" ? t.retry : t.analyseNow}
                   </Button>
                 )}
-                <ChevronRight className="size-4 shrink-0 text-muted-foreground" />
+                <CaretRightIcon className="size-4 shrink-0 text-muted-foreground" />
               </Link>
             ))}
           </CardContent>
@@ -217,7 +217,7 @@ export default function SessionsPage() {
         <Card className="gap-2">
           <CardHeader>
             <CardTitle className="flex items-center gap-2 text-base">
-              <Cloud className="size-4 text-muted-foreground" /> {t.otherDevice}
+              <CloudIcon className="size-4 text-muted-foreground" /> {t.otherDevice}
             </CardTitle>
           </CardHeader>
           <CardContent className="divide-y px-2">
@@ -237,7 +237,7 @@ export default function SessionsPage() {
                   </div>
                   <SummaryLine s={r.summary} />
                 </div>
-                <ChevronRight className="size-4 shrink-0 text-muted-foreground" />
+                <CaretRightIcon className="size-4 shrink-0 text-muted-foreground" />
               </Link>
             ))}
           </CardContent>
