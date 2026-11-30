@@ -72,8 +72,12 @@ reaches another feature only through its `index.ts`, and `shared/` imports no fe
 - **Uploads:** `PUT /api/profiles/me/images/:field`, `/api/clubs/:id/images/:field` and
   `/api/data/:table/:id/images/:field` (multipart, one `file` part); `DELETE` the same path removes it. The web saves
   the record first and the images after, one by one, so a refused image never makes the save look failed.
+- **Cropping** happens in the browser before upload (`shared/components/image-cropper.tsx`, lazy-loaded; geometry in
+  `shared/lib/crop.ts`): photos 1:1 (up to 1024 px), covers/banners 3:1 (up to 1600 px); drag, pinch, scroll, the zoom
+  slider or the keyboard. The crop is encoded as WebP (PNG/JPEG where the browser can't), so it's already small. A file
+  the browser can't decode (HEIC on Chrome) skips the cropper and goes as it is; the server fits it inside the size.
 - **Checks** (`SetImage`, `sharpImageProcessor`): the owner's rules (yourself; your club as its admin; system admins),
-  20 uploads per person per hour, at most 4 MB (Vercel's body limit is 4.5 MB; the browser shrinks big photos first),
+  20 uploads per person per hour, at most 4 MB (Vercel's body limit is 4.5 MB; the browser crops or shrinks big photos first),
   format read from the bytes (JPEG, PNG, WebP, AVIF, GIF first frame), at most 40 megapixels (checked from the header,
   before decoding). Re-encoding to WebP strips EXIF/GPS and applies the orientation.
 - **Replacing** stores the new bytes, then compare-and-sets the slot on its version (a concurrent upload that lost

@@ -143,3 +143,50 @@ test("phone: the registration form, from the sidebar to the details sheet", asyn
   await expect(page.getByRole("dialog", { name: "Your details" }).getByLabel("Postal code").first()).toBeVisible();
   await shot(page, "registration-details");
 });
+
+test("phone: crop a photo with a pinch and a drag, without moving the sheet underneath", async ({ page }) => {
+  await signIn(page, PEOPLE.rui.email);
+  await page.goto("/profile");
+  await page.getByRole("button", { name: "Edit profile" }).click();
+  const sheet = page.getByRole("dialog", { name: "Edit your profile" });
+  await sheet.locator('input[type="file"]').nth(1).setInputFiles(".fixtures/avatar.png");
+  const cropper = page.getByRole("dialog", { name: "Photo" });
+  const area = cropper.getByTestId("crop-area");
+  await expect(area).toBeVisible();
+  const box = (await area.boundingBox())!;
+  const x = box.x + box.width / 2;
+  const y = box.y + box.height / 2;
+
+  // Real touches (Chrome turns them into pointer events, as on a phone).
+  const cdp = await page.context().newCDPSession(page);
+  const touch = (type: "touchStart" | "touchMove" | "touchEnd", points: [number, number][]) =>
+    cdp.send("Input.dispatchTouchEvent", { type, touchPoints: points.map(([px, py], id) => ({ x: px, y: py, id })) });
+  // Two fingers spread from 40 to 160 px apart: four times closer.
+  await touch("touchStart", [[x - 20, y], [x + 20, y]]);
+  for (let i = 1; i <= 8; i++) await touch("touchMove", [[x - 20 - i * 7.5, y], [x + 20 + i * 7.5, y]]);
+  await touch("touchEnd", []);
+  // One finger dragged down: it moves the photo, not the bottom sheet behind (which a downward swipe would close).
+  await touch("touchStart", [[x, y]]);
+  for (let i = 1; i <= 8; i++) await touch("touchMove", [[x, y + i * 25]]);
+  await touch("touchEnd", []);
+  await shot(page, "image-crop");
+  await cropper.getByRole("button", { name: "Use", exact: true }).click();
+  await expect(cropper).toBeHidden();
+  await expect(sheet).toBeVisible();
+
+  const uploaded = page.waitForResponse((r) => r.url().endsWith("/api/profiles/me/images/photo") && r.request().method() === "PUT");
+  await sheet.getByRole("button", { name: "Save" }).click();
+  const response = await uploaded;
+  expect(response.status()).toBe(200);
+  const { photoUrl } = (await response.json()) as { photoUrl: string };
+  const [width, height] = await page.evaluate(async (url) => {
+    const img = new Image();
+    img.src = url;
+    await img.decode();
+    return [img.naturalWidth, img.naturalHeight];
+  }, photoUrl);
+  // A quarter of the 640 px fixture, square.
+  expect(width).toBe(height);
+  expect(width).toBeGreaterThanOrEqual(155);
+  expect(width).toBeLessThanOrEqual(165);
+});
