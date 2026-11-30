@@ -27,7 +27,8 @@ import { Skeleton } from "@/shared/ui/skeleton";
 import { Spinner } from "@/shared/ui/spinner";
 import { eraseMyDetails, invalidateRegistrations, myRegistrationQuery, prepareRegistration, registrationKeys } from "./api";
 import { DetailsSheet, PERSON_KEYS } from "./details-sheet";
-import { buildFormPdf, fileName, saveOrShare } from "./download";
+import { saveOrShare } from "@/shared/lib/share";
+import { buildFormPdf, fileName } from "./download";
 
 export const CATEGORIES: RegistrationCategory[] = ["ATLETA", "FORMACAO", "PRATICANTE", "SOCIO"];
 

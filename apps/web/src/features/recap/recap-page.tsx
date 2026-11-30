@@ -1,0 +1,390 @@
+import type { GamePlayer, Recap, RecapGameRef, SessionUser } from "@bb/contracts";
+import { useQuery } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
+import { Download, Share2 } from "lucide-react";
+import { type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { toast } from "sonner";
+import { useAppContext } from "@/app/context";
+import { myGamesQuery } from "@/features/games";
+import { profileRallyQuery } from "@/features/rally";
+import { Page, PageHeader } from "@/shared/components/page-header";
+import { PlayerAvatar } from "@/shared/components/player-avatar";
+import { useDictionary, useLanguage } from "@/shared/i18n";
+import { fmt } from "@/shared/i18n/ui";
+import { canShareFile, saveOrShare } from "@/shared/lib/share";
+import { cn } from "@/shared/lib/utils";
+import { Button } from "@/shared/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/shared/ui/card";
+import { Skeleton } from "@/shared/ui/skeleton";
+import { Spinner } from "@/shared/ui/spinner";
+import { recapQuery } from "./api";
+import { captureCard, coverTone, loadRecapFont } from "./capture";
+import { formatRecapKey } from "./keys";
+import { isFinal, markRecapSeen, periodName, playedPeriods, previousPeriod } from "./periods";
+import { CARD_HEIGHT, CARD_WIDTH, StoryCard, type Tone } from "./story-card";
+
+/** The 1080×1920 card, scaled to the width it's given. */
+function ScaledCard({ children }: { children: ReactNode }) {
+  const box = useRef<HTMLDivElement>(null);
+  const [scale, setScale] = useState(0.3);
+  useLayoutEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    const update = () => setScale(el.clientWidth / CARD_WIDTH);
+    update();
+    const observer = new ResizeObserver(update);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+  return (
+    <div ref={box} className="relative w-full overflow-hidden rounded-2xl shadow-lg ring-1 ring-black/5" style={{ height: CARD_HEIGHT * scale }}>
+      <div style={{ transform: `scale(${scale})`, transformOrigin: "top left", width: CARD_WIDTH, height: CARD_HEIGHT }}>{children}</div>
+    </div>
+  );
+}
+
+function Stat({ label, value, hint }: { label: string; value: ReactNode; hint?: ReactNode }) {
+  return (
+    <div className="rounded-xl border bg-card p-3">
+      <div className="text-xs text-muted-foreground">{label}</div>
+      <div className="tabular mt-0.5 text-xl font-semibold tracking-tight">{value}</div>
+      {hint && <div className="mt-0.5 text-xs text-muted-foreground">{hint}</div>}
+    </div>
+  );
+}
+
+function Section({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <Card className="gap-3">
+      <CardHeader>
+        <CardTitle>{title}</CardTitle>
+      </CardHeader>
+      <CardContent>{children}</CardContent>
+    </Card>
+  );
+}
+
+const score = (g: Pick<RecapGameRef, "sets">) => g.sets.map(([a, b]) => `${a}–${b}`).join(", ");
+const signed = (n: number) => (n > 0 ? `+${n}` : n < 0 ? `−${Math.abs(n)}` : "±0");
+
+/** Period buttons: years first, then months, newest first. */
+function PeriodPicker({ current, periods, lang }: { current: string; periods: string[]; lang: string }) {
+  return (
+    <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 md:mx-0 md:px-0">
+      {periods.map((p) => (
+        <Link
+          key={p}
+          to="/recap/$period"
+          params={{ period: p }}
+          className={cn(
+            "tap-target shrink-0 rounded-full border px-4 py-2 text-sm font-medium transition",
+            p === current ? "border-primary bg-primary text-primary-foreground" : "bg-card hover:bg-accent",
+          )}
+        >
+          {periodName(p, lang, { compact: true })}
+        </Link>
+      ))}
+    </div>
+  );
+}
+
+function Details({ recap, dict, lang }: { recap: Recap; dict: ReturnType<typeof useDictionary>["ui"]; lang: string }) {
+  const t = dict.recap;
+  const people = new Map<string, GamePlayer>(recap.people.map((p) => [p.id, p]));
+  const name = (id: string) => people.get(id)?.name || dict.common.unknownPlayer;
+  const names = (ids: readonly string[]) => ids.map(name).join(" & ");
+  const { api } = useAppContext();
+  const rally = useQuery(profileRallyQuery(api, recap.player.id));
+  const key = formatRecapKey(recap);
+  const inPeriod = (d: Date) => d.getFullYear() === recap.period.year && (recap.period.kind === "year" || d.getMonth() + 1 === recap.period.month);
+  const rallyStats = useMemo(() => {
+    const entries = (rally.data ?? []).filter((e) => inPeriod(e.recordedAt) && e.summary);
+    if (!entries.length) return null;
+    let distance = 0;
+    let top = 0;
+    let shots = 0;
+    for (const e of entries) {
+      const p = e.summary!.stats.players.find((x) => x.id === e.playerId);
+      if (!p) continue;
+      distance += p.distanceM;
+      top = Math.max(top, p.maxSpeedKmh ?? 0);
+      shots += p.shots;
+    }
+    return { sessions: entries.length, distance: Math.round(distance), top, shots };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [rally.data, key]);
+  const weekday = recap.when.weekday === null ? null : new Date(2024, 0, 1 + recap.when.weekday).toLocaleDateString(lang, { weekday: "long" });
+  const maxDay = Math.max(1, ...recap.when.byWeekday);
+  const s = t.stats;
+  const club = recap.clubStats;
+
+  return (
+    <div className="space-y-4">
+      <Section title={t.sections.you}>
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+          <Stat label={s.games} value={recap.totals.games} hint={`${recap.totals.wins}–${recap.totals.losses}`} />
+          <Stat label={s.winRate} value={`${recap.totals.winRate}%`} />
+          <Stat label={s.days} value={recap.totals.daysPlayed} />
+          <Stat label={s.streak} value={recap.totals.bestStreak} />
+          <Stat label={s.points} value={`${recap.totals.pointsFor}–${recap.totals.pointsAgainst}`} />
+          <Stat label={s.sets} value={`${recap.totals.setsWon}–${recap.totals.setsLost}`} />
+          <Stat label={s.margin} value={recap.totals.avgWinMargin ?? "—"} />
+          {(["singles", "doubles"] as const).map((type) => {
+            const move = recap.rating[type];
+            return move ? <Stat key={type} label={`${t.rating} · ${type === "singles" ? dict.common.singles : dict.common.doubles}`} value={`${move.from} → ${move.to}`} hint={signed(move.to - move.from)} /> : null;
+          })}
+          {recap.peakRating !== null && recap.period.kind === "year" && <Stat label={t.peakRating} value={recap.peakRating} />}
+          {recap.bestMonth !== null && <Stat label={t.bestMonth} value={new Date(2024, recap.bestMonth - 1, 1).toLocaleDateString(lang, { month: "long" })} />}
+        </div>
+      </Section>
+
+      {(recap.bestWin || recap.featured || recap.longestGame || recap.closestGame) && (
+        <Section title={t.sections.highlights}>
+          <ul className="divide-y text-sm">
+            {recap.bestWin && (
+              <li className="flex justify-between gap-3 py-2">
+                <span className="text-muted-foreground">{t.bestWin}</span>
+                <span className="text-right">
+                  {fmt(t.vs, { names: names(recap.bestWin.opponentIds) })} · {score(recap.bestWin)} · {fmt(t.ratingGain, { n: recap.bestWin.gain })}
+                </span>
+              </li>
+            )}
+            {recap.featured && (
+              <li className="flex justify-between gap-3 py-2">
+                <span className="text-muted-foreground">{t.featured[recap.featured.kind]}</span>
+                <span className="text-right">
+                  {"game" in recap.featured && `${fmt(t.vs, { names: names(recap.featured.game.opponentIds) })} · `}
+                  {fmt(t.featuredValue[recap.featured.kind], { n: recap.featured.value })}
+                </span>
+              </li>
+            )}
+            {recap.longestGame && (
+              <li className="flex justify-between gap-3 py-2">
+                <span className="text-muted-foreground">{t.featured.longest}</span>
+                <span className="text-right">
+                  {fmt(t.vs, { names: names(recap.longestGame.opponentIds) })} · {score(recap.longestGame)}
+                </span>
+              </li>
+            )}
+            {recap.closestGame && (
+              <li className="flex justify-between gap-3 py-2">
+                <span className="text-muted-foreground">{t.featured.closest}</span>
+                <span className="text-right">
+                  {fmt(t.vs, { names: names(recap.closestGame.opponentIds) })} · {score(recap.closestGame)}
+                </span>
+              </li>
+            )}
+          </ul>
+        </Section>
+      )}
+
+      {(recap.partners.length > 0 || recap.rivals.length > 0) && (
+        <Section title={t.sections.people}>
+          <div className="grid gap-4 sm:grid-cols-2">
+            {(
+              [
+                [t.partners, recap.partners.map((p) => ({ id: p.id, detail: `${p.wins}–${p.games - p.wins}` }))],
+                [t.rivals, recap.rivals.map((p) => ({ id: p.id, detail: `${p.wins}–${p.losses}` }))],
+              ] as const
+            ).map(([title, rows]) =>
+              rows.length ? (
+                <div key={title} className="space-y-2">
+                  <div className="text-xs font-medium tracking-wide text-muted-foreground uppercase">{title}</div>
+                  {rows.map((r) => (
+                    <Link key={r.id} to="/profile/$userId" params={{ userId: r.id }} className="flex items-center gap-3 rounded-md px-1 py-1 hover:bg-accent/60">
+                      <PlayerAvatar id={r.id} name={people.get(r.id)?.name ?? null} photoUrl={people.get(r.id)?.photoUrl ?? null} className="size-8" />
+                      <span className="flex-1 truncate text-sm font-medium">{name(r.id)}</span>
+                      <span className="tabular text-sm text-muted-foreground">{r.detail}</span>
+                    </Link>
+                  ))}
+                </div>
+              ) : null,
+            )}
+          </div>
+        </Section>
+      )}
+
+      {recap.totals.games > 0 && (
+        <Section title={t.sections.when}>
+          <div className="mb-4 grid grid-cols-2 gap-2">
+            <Stat label={s.favouriteDay} value={weekday ? weekday.charAt(0).toLocaleUpperCase() + weekday.slice(1) : "—"} />
+            <Stat label={s.timeOfDay} value={recap.when.timeOfDay ? t.timesOfDay[recap.when.timeOfDay] : "—"} />
+          </div>
+          <div className="flex h-24 items-end gap-2">
+            {recap.when.byWeekday.map((n, i) => (
+              <div key={i} className="flex flex-1 flex-col items-center gap-1">
+                <div className="w-full rounded-md bg-primary" style={{ height: `${Math.max(4, (n / maxDay) * 64)}px`, opacity: n ? 1 : 0.2 }} />
+                <span className="text-[11px] text-muted-foreground">{new Date(2024, 0, 1 + i).toLocaleDateString(lang, { weekday: "narrow" })}</span>
+              </div>
+            ))}
+          </div>
+        </Section>
+      )}
+
+      {club && recap.club && (
+        <Section title={`${t.sections.club} · ${recap.club.name}`}>
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+            {(["singles", "doubles"] as const).map((type) => {
+              const rank = club.ranks[type];
+              return rank ? (
+                <Stat
+                  key={type}
+                  label={type === "singles" ? t.singlesRank : t.doublesRank}
+                  value={fmt(t.rankOf, { rank: rank.rank, of: rank.of })}
+                  hint={rank.change ? `${rank.change > 0 ? "▲" : "▼"} ${Math.abs(rank.change)}` : undefined}
+                />
+              ) : null;
+            })}
+            {club.activity && (
+              <Stat
+                label={s.activity}
+                value={
+                  club.activity.of >= 10
+                    ? fmt(t.topPercent, { n: Math.max(1, Math.ceil((club.activity.rank / club.activity.of) * 100)) })
+                    : fmt(t.activeRank, { rank: club.activity.rank, of: club.activity.of })
+                }
+              />
+            )}
+            <Stat label={s.share} value={club.share.total ? `${Math.round((club.share.mine / club.share.total) * 100)}%` : "—"} hint={`${club.share.mine}/${club.share.total}`} />
+            <Stat label={s.clubGames} value={club.totals.games} />
+            <Stat label={s.activePlayers} value={club.totals.activePlayers} />
+            {club.mostActive && <Stat label={s.mostActive} value={name(club.mostActive.id)} hint={club.mostActive.games === 1 ? s.gameOne : fmt(s.gameMany, { n: club.mostActive.games })} />}
+            {club.biggestUpset && (
+              <Stat
+                label={t.featured.upset}
+                value={`${names(club.biggestUpset.winnerIds)}`}
+                hint={`${fmt(t.vs, { names: names(club.biggestUpset.loserIds) })} · +${club.biggestUpset.gap}`}
+              />
+            )}
+          </div>
+        </Section>
+      )}
+
+      {recap.training.sessions > 0 && (
+        <Section title={t.sections.training}>
+          <div className="grid grid-cols-2 gap-2">
+            <Stat label={s.sessions} value={recap.training.sessions} />
+            <Stat label={s.effort} value={recap.training.avgEffort === null ? "—" : `${recap.training.avgEffort}/10`} />
+          </div>
+        </Section>
+      )}
+
+      {rallyStats && (
+        <Section title={t.sections.rally}>
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+            <Stat label={s.rallySessions} value={rallyStats.sessions} />
+            <Stat label={s.distance} value={`${(rallyStats.distance / 1000).toFixed(1)} km`} />
+            <Stat label={s.topSpeed} value={rallyStats.top ? `${Math.round(rallyStats.top)} km/h` : "—"} />
+            <Stat label={s.shots} value={rallyStats.shots} />
+          </div>
+        </Section>
+      )}
+
+      <Section title={fmt(t.sections.compare, { period: periodName(previousPeriod(key), lang) })}>
+        <div className="grid grid-cols-3 gap-2">
+          <Stat label={s.games} value={recap.totals.games} hint={signed(recap.totals.games - recap.previous.games)} />
+          <Stat label={dict.games.won} value={recap.totals.wins} hint={signed(recap.totals.wins - recap.previous.wins)} />
+          <Stat label={s.winRate} value={`${recap.totals.winRate}%`} hint={signed(recap.totals.winRate - recap.previous.winRate)} />
+        </div>
+      </Section>
+
+      {recap.badges.length > 0 && (
+        <Section title={t.badges}>
+          <div className="flex flex-wrap gap-2">
+            {recap.badges.map((b) => (
+              <span key={`${b.id}-${b.level}`} className="rounded-full border px-3 py-1 text-sm">
+                {dict.badges.names[b.id]} · {dict.badges.tiers[b.level - 1]}
+              </span>
+            ))}
+          </div>
+        </Section>
+      )}
+    </div>
+  );
+}
+
+/** A month's or a year's recap: the image to share on top, every number below. */
+export function RecapPage({ period, user }: { period: string; user: SessionUser }) {
+  const dict = useDictionary().ui;
+  const { lang } = useLanguage();
+  const { api } = useAppContext();
+  const recap = useQuery(recapQuery(api, period));
+  const games = useQuery(myGamesQuery(api));
+  const card = useRef<HTMLDivElement>(null);
+  const [tone, setTone] = useState<Tone | null>(null);
+  const [busy, setBusy] = useState(false);
+  const t = dict.recap;
+
+  useEffect(() => {
+    void loadRecapFont();
+    if (isFinal(period)) markRecapSeen(period);
+  }, [period]);
+  const banner = recap.data?.player.bannerUrl ?? null;
+  useEffect(() => {
+    if (!recap.data) return;
+    let cancelled = false;
+    void coverTone(banner).then((tone) => !cancelled && setTone(tone));
+    return () => {
+      cancelled = true;
+    };
+  }, [banner, recap.data]);
+
+  const periods = useMemo(() => {
+    const { years, months } = playedPeriods(games.data ?? [], user.id);
+    const all = [...years, ...months];
+    return all.includes(period) ? all : [period, ...all];
+  }, [games.data, user.id, period]);
+
+  const fileName = `badminton-${period}.png`;
+  const label = periodName(period, lang);
+  const shareable = typeof navigator !== "undefined" && canShareFile(new File([], fileName, { type: "image/png" }));
+
+  const share = async () => {
+    if (!card.current) return;
+    setBusy(true);
+    try {
+      const blob = await captureCard(card.current);
+      await saveOrShare(blob, fileName, { text: fmt(t.shareText, { period: label, url: window.location.origin }) });
+    } catch {
+      toast.error(t.failed);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const title = isFinal(period) ? label : fmt(t.soFar, { period: label });
+  const shareButton = (
+    <Button className="h-12 w-full text-base shadow-sm" disabled={busy} onClick={share}>
+      {busy ? <Spinner /> : shareable ? <Share2 /> : <Download />}
+      {shareable ? t.share : t.download}
+    </Button>
+  );
+  return (
+    <Page>
+      <PageHeader title={title} description={t.recapsHint} />
+      <PeriodPicker current={period} periods={periods} lang={lang} />
+      {recap.data && tone ? (
+        <div className="grid gap-6 lg:grid-cols-[minmax(0,380px)_1fr]">
+          <div className="space-y-3 lg:sticky lg:top-6 lg:self-start">
+            <div className="mx-auto w-full max-w-[380px]">
+              <ScaledCard>
+                <StoryCard ref={card} recap={recap.data} tone={tone} dict={dict} lang={lang} host={window.location.host} />
+              </ScaledCard>
+            </div>
+            <div className="hidden lg:block">{shareButton}</div>
+          </div>
+          {recap.data.totals.games === 0 ? <p className="text-sm text-muted-foreground">{t.empty}</p> : <Details recap={recap.data} dict={dict} lang={lang} />}
+          {/* Phones and tablets: stuck just above the bottom tabs, in thumb reach, while scrolling the numbers. */}
+          <div className="sticky bottom-[calc(3.5rem+1px+env(safe-area-inset-bottom))] z-30 -mx-4 bg-background px-4 pt-3 pb-3 shadow-[0_-12px_16px_-8px_var(--background)] short:bottom-[calc(2.75rem+1px+env(safe-area-inset-bottom))] lg:hidden">
+            {shareButton}
+          </div>
+        </div>
+      ) : (
+        <div className="grid gap-6 lg:grid-cols-[minmax(0,380px)_1fr]">
+          <Skeleton className="mx-auto aspect-[9/16] w-full max-w-[380px] rounded-2xl" />
+          <Skeleton className="h-96" />
+        </div>
+      )}
+    </Page>
+  );
+}

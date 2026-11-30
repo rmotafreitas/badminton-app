@@ -7,6 +7,7 @@ import { useAppContext } from "@/app/context";
 import { isStaff } from "@/features/auth";
 import { clubQuery } from "@/features/clubs";
 import { InstallCard } from "@/features/install";
+import { RecapCard } from "@/features/recap";
 import { clubGamesQuery, FormDots, GameFormDialog, GameRow, myGamesQuery, playerStats } from "@/features/games";
 import { trainingReviewsQuery } from "@/features/training";
 import { Page, PageHeader } from "@/shared/components/page-header";
@@ -250,6 +251,7 @@ export function DashboardPage({ user }: { user: SessionUser }) {
         <div className="grid gap-4 lg:grid-cols-3">
           <RecentGames user={user} clubId={user.clubId} onRegister={() => setRegistering(true)} />
           <div className="space-y-4">
+            <RecapCard user={user} />
             <ClubCard clubId={user.clubId} viewerId={user.id} />
             <TrainingCard />
           </div>

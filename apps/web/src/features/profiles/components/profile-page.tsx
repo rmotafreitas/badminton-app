@@ -5,6 +5,7 @@ import { lazy, type ReactNode, Suspense, useMemo, useState } from "react";
 import { useAppContext } from "@/app/context";
 import { BadgesCard, FormDots, GameRow, myGamesQuery, playerGamesQuery, playerStats, ratingHistoryQuery, sharedGamesQuery } from "@/features/games";
 import { ProfileRallyCard } from "@/features/rally";
+import { RecapsList } from "@/features/recap";
 import { Page } from "@/shared/components/page-header";
 import { PlayerAvatar } from "@/shared/components/player-avatar";
 import { Rating } from "@/shared/components/rating";
@@ -184,6 +185,7 @@ export function ProfilePage({ userId, viewer }: { userId: string; viewer: Sessio
             </>
           )}
           <BadgesCard playerId={userId} />
+          {isMe && <RecapsList user={viewer} />}
         </TabsContent>
 
         <TabsContent value="games">
