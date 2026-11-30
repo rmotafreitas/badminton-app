@@ -196,7 +196,8 @@ test("phone: the recap's share button stays above the tabs, in thumb reach", asy
   const d = new Date();
   await page.goto(`/recap/${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`);
   await expect(page.locator("[data-recap-card]")).toBeVisible();
-  const share = page.getByRole("button", { name: /Share|Download image/ }).last();
+  const share = page.getByRole("button", { name: "Share", exact: true }).last();
+  await expect(page.getByRole("button", { name: "Download", exact: true }).last()).toBeInViewport();
   await expect(share).toBeVisible();
   await page.mouse.wheel(0, 2000);
   await expect(share).toBeInViewport();

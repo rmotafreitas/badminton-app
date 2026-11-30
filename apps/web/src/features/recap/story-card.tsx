@@ -73,8 +73,8 @@ function Avatar({ person, size, ring, style }: { person: { name: string | null; 
  * The shareable recap: 1080×1920 (stories and status). Fixed pixel sizes and inline colours, so the app's theme or
  * width never changes what's shared; the page scales it down to preview it.
  */
-export const StoryCard = forwardRef<HTMLDivElement, { recap: Recap; tone: Tone; dict: Dict; lang: string; host: string }>(function StoryCard(
-  { recap, tone, dict, lang, host },
+export const StoryCard = forwardRef<HTMLDivElement, { recap: Recap; tone: Tone; cover: string | null; dict: Dict; lang: string; host: string }>(function StoryCard(
+  { recap, tone, cover, dict, lang, host },
   ref,
 ) {
   const t = dict.recap;
@@ -213,9 +213,10 @@ export const StoryCard = forwardRef<HTMLDivElement, { recap: Recap; tone: Tone; 
         textShadow: shadow,
       }}
     >
-      {tone !== "gradient" && recap.player.bannerUrl && (
+      {tone !== "gradient" && cover && (
         <>
-          <img src={recap.player.bannerUrl} alt="" crossOrigin="anonymous" style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "cover" }} />
+          {/* Already cropped and blurred (see prepareCover). */}
+          <img src={cover} alt="" style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "cover" }} />
           <div
             style={{
               position: "absolute",

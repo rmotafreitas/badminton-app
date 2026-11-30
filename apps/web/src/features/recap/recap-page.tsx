@@ -50,14 +50,14 @@ import { Page, PageHeader } from "@/shared/components/page-header";
 import { PlayerAvatar } from "@/shared/components/player-avatar";
 import { useDictionary, useLanguage } from "@/shared/i18n";
 import { fmt } from "@/shared/i18n/ui";
-import { canShareFile, saveOrShare } from "@/shared/lib/share";
+import { copyImage, downloadBlob, shareFile } from "@/shared/lib/share";
 import { cn } from "@/shared/lib/utils";
 import { Button } from "@/shared/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/shared/ui/card";
 import { Skeleton } from "@/shared/ui/skeleton";
 import { Spinner } from "@/shared/ui/spinner";
 import { recapQuery } from "./api";
-import { captureCard, coverTone, loadRecapFont } from "./capture";
+import { captureCard, loadRecapFont, prepareCover } from "./capture";
 import { formatRecapKey } from "./keys";
 import { isFinal, markRecapSeen, periodName, playedPeriods, previousPeriod } from "./periods";
 import { CARD_HEIGHT, CARD_WIDTH, StoryCard, type Tone } from "./story-card";
@@ -372,8 +372,8 @@ export function RecapPage({ period, user }: { period: string; user: SessionUser 
   const recap = useQuery(recapQuery(api, period));
   const games = useQuery(myGamesQuery(api));
   const card = useRef<HTMLDivElement>(null);
-  const [tone, setTone] = useState<Tone | null>(null);
-  const [busy, setBusy] = useState(false);
+  const [cover, setCover] = useState<{ tone: Tone; src: string | null } | null>(null);
+  const [busy, setBusy] = useState<"share" | "download" | null>(null);
   const t = dict.recap;
 
   useEffect(() => {
@@ -384,7 +384,7 @@ export function RecapPage({ period, user }: { period: string; user: SessionUser 
   useEffect(() => {
     if (!recap.data) return;
     let cancelled = false;
-    void coverTone(banner).then((tone) => !cancelled && setTone(tone));
+    void prepareCover(banner).then((c) => !cancelled && setCover(c));
     return () => {
       cancelled = true;
     };
@@ -398,38 +398,47 @@ export function RecapPage({ period, user }: { period: string; user: SessionUser 
 
   const fileName = `badminton-${period}.png`;
   const label = periodName(period, lang);
-  const shareable = typeof navigator !== "undefined" && canShareFile(new File([], fileName, { type: "image/png" }));
-
-  const share = async () => {
+  /** Share: the share sheet where the browser can share files, else the image goes to the clipboard (desktop). */
+  const run = async (action: "share" | "download") => {
     if (!card.current) return;
-    setBusy(true);
+    setBusy(action);
     try {
       const blob = await captureCard(card.current);
-      await saveOrShare(blob, fileName, { text: fmt(t.shareText, { period: label, url: window.location.origin }) });
+      if (action === "download") return downloadBlob(blob, fileName);
+      const shared = await shareFile(blob, fileName, fmt(t.shareText, { period: label, url: window.location.origin }));
+      if (shared !== "unsupported") return;
+      if (await copyImage(blob)) toast.success(t.copied);
+      else downloadBlob(blob, fileName);
     } catch {
       toast.error(t.failed);
     } finally {
-      setBusy(false);
+      setBusy(null);
     }
   };
 
   const title = isFinal(period) ? label : fmt(t.soFar, { period: label });
   const shareButton = (
-    <Button className="h-12 w-full text-base shadow-sm" disabled={busy} onClick={share}>
-      {busy ? <Spinner /> : shareable ? <ShareNetworkIcon /> : <DownloadSimpleIcon />}
-      {shareable ? t.share : t.download}
-    </Button>
+    <div className="grid grid-cols-2 gap-2">
+      <Button className="h-12 text-base shadow-sm" disabled={busy !== null} onClick={() => run("share")}>
+        {busy === "share" ? <Spinner /> : <ShareNetworkIcon weight="bold" />}
+        {t.share}
+      </Button>
+      <Button variant="outline" className="h-12 bg-background text-base shadow-sm" disabled={busy !== null} onClick={() => run("download")}>
+        {busy === "download" ? <Spinner /> : <DownloadSimpleIcon weight="bold" />}
+        {t.download}
+      </Button>
+    </div>
   );
   return (
     <Page>
       <PageHeader title={title} description={t.recapsHint} />
       <PeriodPicker current={period} periods={periods} lang={lang} />
-      {recap.data && tone ? (
+      {recap.data && cover ? (
         <div className="grid gap-6 lg:grid-cols-[minmax(0,380px)_1fr]">
           <div className="space-y-3 lg:sticky lg:top-6 lg:self-start">
             <div className="mx-auto w-full max-w-[380px]">
               <ScaledCard>
-                <StoryCard ref={card} recap={recap.data} tone={tone} dict={dict} lang={lang} host={window.location.host} />
+                <StoryCard ref={card} recap={recap.data} tone={cover.tone} cover={cover.src} dict={dict} lang={lang} host={window.location.host} />
               </ScaledCard>
             </div>
             <div className="hidden lg:block">{shareButton}</div>

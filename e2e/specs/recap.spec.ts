@@ -23,7 +23,7 @@ test("the month's recap: from the dashboard to a 1080×1920 image", async ({ pag
   await shot(page, "recap-page", { fullPage: true });
 
   const download = page.waitForEvent("download");
-  await page.getByRole("button", { name: "Download image" }).click();
+  await page.getByRole("button", { name: "Download", exact: true }).click();
   const file = await download;
   expect(file.suggestedFilename()).toBe(`badminton-${thisMonth()}.png`);
   await file.saveAs("screenshots/recap-month.png");
@@ -35,6 +35,17 @@ test("the month's recap: from the dashboard to a 1080×1920 image", async ({ pag
   expect(size).toEqual([1080, 1920]);
 });
 
+test("on a computer, Share copies the image to paste anywhere", async ({ page, context }) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await signIn(page, PEOPLE.bea.email);
+  await page.goto(`/recap/${thisMonth()}`);
+  await expect(page.locator("[data-recap-card]")).toBeVisible();
+  await page.getByRole("button", { name: "Share", exact: true }).click();
+  await expect(page.getByText("Image copied: paste it into WhatsApp, Instagram or anywhere.")).toBeVisible();
+  const types = await page.evaluate(async () => (await navigator.clipboard.read()).flatMap((item) => item.types));
+  expect(types).toContain("image/png");
+});
+
 test("the year's recap and the profile's list of recaps", async ({ page }) => {
   await signIn(page, PEOPLE.bea.email);
   await page.goto("/profile");
@@ -43,7 +54,7 @@ test("the year's recap and the profile's list of recaps", async ({ page }) => {
   await expect(page).toHaveURL(new RegExp(`/recap/${year}$`));
   await expect(page.locator("[data-recap-card]")).toContainText(year);
   const download = page.waitForEvent("download");
-  await page.getByRole("button", { name: "Download image" }).click();
+  await page.getByRole("button", { name: "Download", exact: true }).click();
   await (await download).saveAs("screenshots/recap-year.png");
 });
 
@@ -90,6 +101,6 @@ test("a busy month still fits the image: three partners, three rivals, highlight
   const [cardBox, footerBox] = [await card.boundingBox(), await footer.boundingBox()];
   expect(footerBox!.y + footerBox!.height).toBeLessThanOrEqual(cardBox!.y + cardBox!.height);
   const download = page.waitForEvent("download");
-  await page.getByRole("button", { name: "Download image" }).click();
+  await page.getByRole("button", { name: "Download", exact: true }).click();
   await (await download).saveAs("screenshots/recap-busy.png");
 });
