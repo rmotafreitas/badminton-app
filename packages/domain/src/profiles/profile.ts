@@ -29,3 +29,10 @@ export interface PlayerProfile extends Profile {
  */
 export const canSeeContactDetails = (actor: Actor, target: { userId: string; clubId: string | null }): boolean =>
   actor.userId === target.userId || isSystemAdmin(actor) || (isClubStaff(actor) && isSameClub(actor, target.clubId));
+
+/**
+ * A person's photo and cover: the person, system admins, and admins of the person's club (who already edit the rest of
+ * their members' details).
+ */
+export const canChangeProfileImages = (actor: Actor, target: { userId: string; clubId: string | null }): boolean =>
+  actor.userId === target.userId || isSystemAdmin(actor) || (actor.roles.includes("CLUB_ADMIN") && isSameClub(actor, target.clubId));

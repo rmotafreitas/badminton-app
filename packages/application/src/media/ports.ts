@@ -18,6 +18,8 @@ export interface ImageSlotRepository {
   replace<O extends ImageOwner>(owner: O, id: string, field: ImageFieldsOf[O], expected: StoredImage | null, next: StoredImage | null): Promise<boolean>;
   /** The filled slots of one field, by id, `limit` at a time after `afterId` (moving a field between backends). */
   page<O extends ImageOwner>(owner: O, field: ImageFieldsOf[O], afterId: string | null, limit: number): Promise<{ id: string; image: StoredImage }[]>;
+  /** The owner's club (a club is its own), for who may change its images. `undefined`: the owner doesn't exist. */
+  clubOf(owner: ImageOwner, id: string): Promise<string | null | undefined>;
   /** Every image value an owner holds (to clean up storage when it is deleted). */
   values(owner: ImageOwner, id: string): Promise<string[]>;
 }

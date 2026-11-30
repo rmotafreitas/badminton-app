@@ -56,7 +56,7 @@ test("a picked cover is cropped to 3:1 where you put it; cancelling the crop pic
   await expect(cropper).toBeVisible();
   await cropper.getByRole("button", { name: "Cancel" }).click();
   await expect(cropper).toBeHidden();
-  await expect(dialog.locator("img")).toHaveCount(0); // still no cover (nor photo) to preview
+  await expect(dialog.locator('img[src^="blob:"]')).toHaveCount(0); // nothing new picked
 
   // The fixture is square: zoomed in twice, the 3:1 crop is 320 × 107 of its pixels.
   await pickImage(page, coverInput, ".fixtures/avatar.png", async (c) => {
@@ -68,7 +68,7 @@ test("a picked cover is cropped to 3:1 where you put it; cancelling the crop pic
     await page.mouse.up();
     await shot(page, "image-crop");
   });
-  await expect(dialog.locator("img")).toHaveCount(1);
+  await expect(dialog.locator('img[src^="blob:"]')).toHaveCount(1); // the crop, previewed before saving
   const uploaded = page.waitForResponse((r) => r.url().endsWith("/api/profiles/me/images/banner") && r.request().method() === "PUT");
   await dialog.getByRole("button", { name: "Save" }).click();
   const response = await uploaded;

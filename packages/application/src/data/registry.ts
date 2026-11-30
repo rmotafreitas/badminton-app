@@ -173,7 +173,8 @@ export const TABLES: readonly TableDef[] = [
     defaultSort: { field: "createdAt", dir: "desc" },
     clubField: "clubId",
     fields: [
-      { key: "photo", label: L("Photo", "Foto"), type: "image", image: { owner: "profile", kind: "photo" }, list: true },
+      { key: "photo", label: L("Photo", "Foto"), type: "image", image: { owner: "profile", kind: "photo" }, list: true, create: true, edit: true },
+      { key: "banner", label: L("Cover", "Capa"), type: "image", image: { owner: "profile", kind: "banner" }, create: true, edit: true },
       { key: "name", label: L("Name", "Nome"), type: "text", list: true, search: true, sort: true, create: true, edit: true, max: 80 },
       { key: "email", label: L("Email", "Email"), type: "email", list: true, search: true, sort: true, create: true, edit: true },
       { key: "phone", label: L("Phone", "Telemóvel"), type: "phone", list: true, search: true, create: true, edit: true },
@@ -193,8 +194,8 @@ export const TABLES: readonly TableDef[] = [
         update: true,
         delete: true,
         // What they can set adding someone, plus active: never the club (that's a system admin's move).
-        createFields: ["name", "email", "phone", "roles"],
-        editFields: ["name", "email", "phone", "roles", "isActive"],
+        createFields: ["photo", "banner", "name", "email", "phone", "roles"],
+        editFields: ["photo", "banner", "name", "email", "phone", "roles", "isActive"],
         deleteLabel: L("Remove from club", "Remover do clube"),
       },
       COACH: { scope: "club" },

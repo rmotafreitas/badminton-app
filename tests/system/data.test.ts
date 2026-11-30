@@ -199,14 +199,39 @@ describe("data: writes go through the rules", () => {
     expect(withBanner.status).toBe(200);
     expect((await json(withBanner)).row.values.banner).toMatch(/^\/api\/media\/clubs\/[a-f0-9]{24}\/banner\/[a-f0-9]{32}$/);
     expect((await upload(w.api, cookie, `/api/data/clubs/${w.other.id}/images/banner`, new Uint8Array([1]))).status).toBe(404);
-    // A member's photo is theirs: not an editable Data field, even for the club admin.
-    expect((await upload(w.api, cookie, `/api/data/users/${w.player.id}/images/photo`, new Uint8Array([1]))).status).toBe(400);
     const removed = await w.api.request(`/api/data/clubs/${w.club.id}/images/banner`, { method: "DELETE", headers: { cookie, origin: APP_ORIGIN, "content-type": "application/json" } });
     expect(await json(removed)).toMatchObject({ row: { values: { banner: null } } });
     expect((await write(w.api, cookie, "PATCH", `/api/data/clubs/${w.other.id}`, { name: "Hacked" })).status).toBe(404);
     // Club admins can't create or delete clubs.
     expect((await write(w.api, cookie, "POST", "/api/data/clubs", { name: "Mine too" })).status).toBe(403);
     expect((await w.api.request(`/api/data/clubs/${w.club.id}`, { method: "DELETE", headers: { cookie, origin: APP_ORIGIN, "content-type": "application/json" } })).status).toBe(403);
+  });
+
+  it("members' photos and covers are fields like any other: club admins manage their club's, system admins anyone's", async () => {
+    const w = world();
+    const cookie = w.cookie(w.clubAdmin);
+    const photo = await upload(w.api, cookie, `/api/data/users/${w.player.id}/images/photo`, new Uint8Array([1, 2, 3]));
+    expect(photo.status).toBe(200);
+    expect((await json(photo)).row.values.photo).toMatch(/^\/api\/media\/profiles\/[a-f0-9]{24}\/photo\/[a-f0-9]{32}$/);
+    const cover = await upload(w.api, cookie, `/api/data/users/${w.player.id}/images/banner`, new Uint8Array([4, 5]));
+    expect((await json(cover)).row.values.banner).toMatch(/^\/api\/media\/profiles\/[a-f0-9]{24}\/banner\/[a-f0-9]{32}$/);
+    // The person sees it on their own profile too.
+    const mine = await json(await get(w.api, w.cookie(w.player), "/api/profiles/me"));
+    expect(mine.photoUrl).toMatch(/\/photo\//);
+    expect(mine.bannerUrl).toMatch(/\/banner\//);
+    const removed = await w.api.request(`/api/data/users/${w.player.id}/images/photo`, { method: "DELETE", headers: { cookie, origin: APP_ORIGIN, "content-type": "application/json" } });
+    expect((await json(removed)).row.values.photo).toBeNull();
+
+    // Another club's member: not found. A coach sees the table but can't edit it.
+    expect((await upload(w.api, cookie, `/api/data/users/${w.outsider.id}/images/photo`, new Uint8Array([1]))).status).toBe(404);
+    expect((await upload(w.api, w.cookie(w.coach), `/api/data/users/${w.player.id}/images/photo`, new Uint8Array([1]))).status).toBe(400);
+    // A refused image says why, as for any upload.
+    const bad = await upload(w.api, cookie, `/api/data/users/${w.player.id}/images/photo`, new TextEncoder().encode("BAD"));
+    expect(bad.status).toBe(422);
+    expect((await json(bad)).code).toBe("invalid_image");
+
+    // System admins: anyone, in any club.
+    expect((await upload(w.api, w.cookie(w.admin), `/api/data/users/${w.outsider.id}/images/banner`, new Uint8Array([7]))).status).toBe(200);
   });
 
   it("rejects fields the role may not set", async () => {
@@ -243,7 +268,7 @@ describe("data: writes go through the rules", () => {
     const w = world();
     const cookie = w.cookie(w.clubAdmin);
     const table = (await json(await get(w.api, cookie, "/api/data/users"))).table;
-    expect(table.editFields).toEqual(["name", "email", "phone", "roles", "isActive"]);
+    expect(table.editFields).toEqual(["photo", "banner", "name", "email", "phone", "roles", "isActive"]);
     const edited = await json(
       await write(w.api, cookie, "PATCH", `/api/data/users/${w.player.id}`, { name: "Beatriz", email: "Beatriz@New.pt", phone: "912 345 678", roles: ["COACH"], isActive: false }),
     );

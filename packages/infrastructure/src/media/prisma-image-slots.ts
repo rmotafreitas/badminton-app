@@ -60,6 +60,13 @@ export class PrismaImageSlotRepository implements ImageSlotRepository {
     return rows.map((row) => ({ id: row[id] as string, image: { value: row[cols.value] as string, version: row[cols.version] ?? null } }));
   }
 
+  async clubOf(owner: ImageOwner, id: string): Promise<string | null | undefined> {
+    if (!isObjectId(id)) return undefined;
+    if (owner === "club") return (await this.db.club.findUnique({ where: { id }, select: { id: true } }))?.id;
+    const user = await this.db.user.findUnique({ where: { id }, select: { clubId: true } });
+    return user ? (user.clubId ?? null) : undefined;
+  }
+
   async values(owner: ImageOwner, id: string): Promise<string[]> {
     if (!isObjectId(id)) return [];
     const cols = Object.values(COLUMNS[owner]).map((c) => c.value);

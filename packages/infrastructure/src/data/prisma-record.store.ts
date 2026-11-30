@@ -47,9 +47,9 @@ const MAPPINGS: Record<TableKey, TableMapping> = {
       isActive: true,
       lastAccess: true,
       createdAt: true,
-      profile: { select: { name: true, photoVersion: true } },
+      profile: { select: { name: true, photoVersion: true, bannerVersion: true } },
     },
-    related: { name: ["profile", "name"], photo: ["profile", "photoVersion"] },
+    related: { name: ["profile", "name"], photo: ["profile", "photoVersion"], banner: ["profile", "bannerVersion"] },
     // Name only: the Data use case decides who may read a nameless account's email or phone instead.
     label: (r) => String((r.profile as Row | null)?.name ?? ""),
   },

@@ -1,4 +1,4 @@
-import { type Actor, BusinessRuleViolation, Conflict, canManageClub, canViewClub, Forbidden, isObjectId, NotFound } from "@bb/domain";
+import { type Actor, BusinessRuleViolation, Conflict, canChangeProfileImages, canManageClub, canViewClub, Forbidden, isObjectId, NotFound } from "@bb/domain";
 import { enforceRateLimit, type ImageProcessor, type ObjectStorage, type RateLimiter } from "@/shared";
 import { type ImageBackendKind, type ImageFieldKey, type ImageFieldTable, type ImageOwner, type ImageTarget, fieldKey, parseFieldKey } from "./fields";
 import type { ImageSlotRepository, OrphanedObjectRepository, StoredImage } from "./ports";
@@ -15,14 +15,21 @@ export interface MediaDeps {
   readonly fields: ImageFieldTable;
 }
 
-/** A person changes their own profile images; club admins their club's, system admins any club's. */
-function authorize(actor: Actor, target: ImageTarget): void {
+/**
+ * Profile images: the person, their club's admins, system admins. Club images: the club's admins, system admins.
+ * Someone outside the owner's club learns nothing about whether it exists.
+ */
+async function authorize(slots: ImageSlotRepository, actor: Actor, target: ImageTarget): Promise<void> {
   if (!isObjectId(target.id)) throw new NotFound();
+  const clubId = await slots.clubOf(target.owner, target.id);
   if (target.owner === "profile") {
-    if (actor.userId !== target.id) throw new Forbidden();
+    if (clubId === undefined) throw new NotFound();
+    if (!canChangeProfileImages(actor, { userId: target.id, clubId })) throw clubId !== null && canViewClub(actor, clubId) ? new Forbidden() : new NotFound();
     return;
   }
-  if (!canManageClub(actor, target.id)) throw canViewClub(actor, target.id) ? new Forbidden() : new NotFound("Club not found.");
+  if (clubId === undefined || !canManageClub(actor, target.id)) {
+    throw clubId !== undefined && canViewClub(actor, target.id) ? new Forbidden() : new NotFound("Club not found.");
+  }
 }
 
 async function currentImage(slots: ImageSlotRepository, target: ImageTarget): Promise<StoredImage | null> {
@@ -66,7 +73,7 @@ export class SetImage {
   constructor(private readonly deps: MediaDeps) {}
 
   async execute({ actor, target, bytes }: { actor: Actor; target: ImageTarget; bytes: Uint8Array }): Promise<void> {
-    authorize(actor, target);
+    await authorize(this.deps.slots, actor, target);
     const def = this.deps.fields[fieldKey(target)];
     const current = await currentImage(this.deps.slots, target);
     await enforceRateLimit(this.deps.limiter, `image-upload:${actor.userId}`, IMAGE_UPLOAD_LIMIT.windowSeconds, IMAGE_UPLOAD_LIMIT.max);
@@ -85,7 +92,7 @@ export class RemoveImage {
   constructor(private readonly deps: Pick<MediaDeps, "slots" | "store">) {}
 
   async execute({ actor, target }: { actor: Actor; target: ImageTarget }): Promise<void> {
-    authorize(actor, target);
+    await authorize(this.deps.slots, actor, target);
     const current = await currentImage(this.deps.slots, target);
     if (current) await swap(this.deps, target, current, null);
   }

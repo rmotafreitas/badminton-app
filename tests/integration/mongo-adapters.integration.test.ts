@@ -171,6 +171,20 @@ describe("image slots and the orphan ledger", () => {
     expect(await slots.get("profile", "0".repeat(24), "photo")).toBeUndefined();
   });
 
+  it("clubOf: a person's club (or none), a club itself, nothing for who doesn't exist", async () => {
+    const slots = new PrismaImageSlotRepository(db);
+    const club = await db.club.create({ data: { name: "Owner club" } });
+    const member = await new PrismaUserRepository(db).create({ name: "In", provider: "password", providerId: "in" });
+    await db.user.update({ where: { id: member.id }, data: { clubId: club.id } });
+    const loner = await new PrismaUserRepository(db).create({ name: "Out", provider: "password", providerId: "out" });
+    expect(await slots.clubOf("profile", member.id)).toBe(club.id);
+    expect(await slots.clubOf("profile", loner.id)).toBeNull();
+    expect(await slots.clubOf("club", club.id)).toBe(club.id);
+    expect(await slots.clubOf("profile", "0".repeat(24))).toBeUndefined();
+    expect(await slots.clubOf("club", "0".repeat(24))).toBeUndefined();
+    expect(await slots.clubOf("club", "not-an-id")).toBeUndefined();
+  });
+
   it("a legacy image without a version is compared by value", async () => {
     const slots = new PrismaImageSlotRepository(db);
     const user = await new PrismaUserRepository(db).create({ name: "Old", provider: "password", providerId: "old" });
