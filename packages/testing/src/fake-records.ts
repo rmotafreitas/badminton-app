@@ -24,6 +24,7 @@ function rowsOf(store: FakeStore, table: TableKey): RecordRow[] {
           id: u.id,
           values: {
             photo: p?.photoVersion ?? null,
+            banner: p?.bannerVersion ?? null,
             name: p?.name || null,
             email: u.email,
             phone: u.phone,

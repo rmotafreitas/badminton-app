@@ -224,3 +224,26 @@ describe("moving a field between backends", () => {
     await expect(noBucket.execute({ field: "profile.photo", to: "object", dryRun: false })).rejects.toThrow(/not configured/);
   });
 });
+
+describe("who may change a profile's images (the media rule itself, under every route)", () => {
+  it("the person, their club's admins and system admins; nobody else, and outsiders can't tell it exists", async () => {
+    const api = testApi();
+    const club = api.store.addClub("CFBG");
+    const other = api.store.addClub("Other");
+    const person = api.store.addUser({ name: "Bea", clubId: club.id });
+    const as = (user: { id: string; roles: readonly string[]; clubId: string | null }) =>
+      ({ userId: user.id, sessionId: "s", roles: user.roles, clubId: user.clubId }) as never;
+    const attempt = (user: Parameters<typeof as>[0]) =>
+      api.modules.setImage
+        .execute({ actor: as(user), target: { owner: "profile", id: person.id, field: "photo" }, bytes: bytes(1) })
+        .then(() => "ok", (error: Error) => error.constructor.name);
+
+    expect(await attempt(person)).toBe("ok");
+    expect(await attempt(api.store.addUser({ name: "Ana", roles: ["CLUB_ADMIN", "PLAYER"], clubId: club.id }))).toBe("ok");
+    expect(await attempt(api.store.addUser({ name: "Root", roles: ["SYSTEM_ADMIN"] }))).toBe("ok");
+    expect(await attempt(api.store.addUser({ name: "Rui", roles: ["COACH", "PLAYER"], clubId: club.id }))).toBe("Forbidden");
+    expect(await attempt(api.store.addUser({ name: "Teammate", clubId: club.id }))).toBe("Forbidden");
+    expect(await attempt(api.store.addUser({ name: "Zoe", roles: ["CLUB_ADMIN", "PLAYER"], clubId: other.id }))).toBe("NotFound");
+    expect(await attempt(api.store.addUser({ name: "Nobody" }))).toBe("NotFound");
+  });
+});

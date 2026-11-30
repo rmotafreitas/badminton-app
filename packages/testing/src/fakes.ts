@@ -531,6 +531,11 @@ export function fakeImageSlots(store: FakeStore): ImageSlotRepository {
         })
         .slice(0, limit);
     },
+    clubOf: async (owner, id) => {
+      if (owner === "club") return store.clubs.has(id) ? id : undefined;
+      const user = store.users.get(id);
+      return user ? (user.clubId ?? null) : undefined;
+    },
     values: async (owner, id) => {
       const row = rowOf(owner, id);
       const fields = owner === "profile" ? ["photo", "banner"] : ["picture", "banner"];

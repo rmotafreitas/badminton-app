@@ -123,7 +123,7 @@ test("a club admin edits the club and manages members", async ({ page }) => {
   await expect(page.getByText("Your club").first()).toBeVisible();
   await expect(page.getByRole("row", { name: new RegExp(PEOPLE.admin.name) })).toHaveCount(0);
 
-  // Club admins edit what they can set adding someone: name, email, phone, roles, active.
+  // Club admins edit what they can set adding someone: photo, cover, name, email, phone, roles, active.
   await page.getByRole("row", { name: new RegExp(PEOPLE.ana.name) }).click();
   let sheet = page.getByRole("dialog", { name: PEOPLE.ana.name });
   await sheet.getByRole("button", { name: "Edit" }).click();
@@ -138,6 +138,22 @@ test("a club admin edits the club and manages members", async ({ page }) => {
   await sheet.getByRole("button", { name: "Save" }).click();
   await expect(page.getByRole("dialog", { name: PEOPLE.ana.name }).getByRole("button", { name: "Edit" })).toBeVisible();
   await page.keyboard.press("Escape");
+
+  // Their photo and cover are fields like the others, cropped the same way as on a profile.
+  await page.getByRole("row", { name: new RegExp(PEOPLE.ana.name) }).click();
+  sheet = page.getByRole("dialog", { name: PEOPLE.ana.name });
+  await sheet.getByRole("button", { name: "Edit" }).click();
+  const photoUpload = page.waitForResponse((r) => /\/api\/data\/users\/[a-f0-9]{24}\/images\/photo$/.test(r.url()) && r.request().method() === "PUT");
+  const coverUpload = page.waitForResponse((r) => /\/api\/data\/users\/[a-f0-9]{24}\/images\/banner$/.test(r.url()) && r.request().method() === "PUT");
+  await pickImage(page, sheet.locator('input[type="file"]').nth(1), ".fixtures/avatar.png");
+  await pickImage(page, sheet.locator('input[type="file"]').nth(0), ".fixtures/avatar.png");
+  await shot(page, "data-member-images");
+  await sheet.getByRole("button", { name: "Save" }).click();
+  expect((await photoUpload).status()).toBe(200);
+  expect((await coverUpload).status()).toBe(200);
+  await expect(sheet.getByRole("button", { name: "Edit" })).toBeVisible(); // saved: back to the details
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("row", { name: new RegExp(PEOPLE.ana.name) }).locator('img[src*="/api/media/profiles/"]')).toBeVisible();
 
   // From a member's Data sheet straight to their registration.
   await page.getByRole("row", { name: new RegExp(PEOPLE.ana.name) }).click();
