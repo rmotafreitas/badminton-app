@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { expect, type Page, test } from "@playwright/test";
 import { E2E, PEOPLE } from "../support/env";
-import { shot, signIn } from "../support/helpers";
+import { pickImage, shot, signIn } from "../support/helpers";
 
 const openDataTable = async (page: Page, name: string) => {
   await page.getByRole("link", { name: "Data" }).click();
@@ -83,7 +83,7 @@ test("a club admin edits the club and manages members", async ({ page }) => {
   await page.getByRole("button", { name: "Edit club" }).click();
   const clubDialog = page.getByRole("dialog", { name: "Edit club" });
   await clubDialog.getByLabel("Location").fill("Porto");
-  await clubDialog.locator('input[type="file"]').nth(1).setInputFiles(".fixtures/avatar.png");
+  await pickImage(page, clubDialog.locator('input[type="file"]').nth(1), ".fixtures/avatar.png");
   await clubDialog.getByRole("button", { name: "Save" }).click();
   await expect(page.getByText("Club saved.")).toBeVisible();
 

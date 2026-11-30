@@ -1,13 +1,13 @@
 import { expect, test } from "@playwright/test";
 import { PEOPLE } from "../support/env";
-import { shot, signIn } from "../support/helpers";
+import { pickImage, shot, signIn } from "../support/helpers";
 
 test("edit your profile with a photo; it appears everywhere and is cached forever", async ({ page }) => {
   await signIn(page, PEOPLE.coach.email);
   await page.goto("/profile");
   await page.getByRole("button", { name: "Edit profile" }).click();
   const dialog = page.getByRole("dialog", { name: "Edit your profile" });
-  await dialog.locator('input[type="file"]').nth(1).setInputFiles(".fixtures/avatar.png");
+  await pickImage(page, dialog.locator('input[type="file"]').nth(1), ".fixtures/avatar.png");
   await dialog.getByLabel("Bio").fill("Head coach. Loves a good drop shot.");
   await dialog.getByLabel("Name").fill("Carla Coach");
   const imageResponse = page.waitForResponse((r) => /\/api\/media\/profiles\/[a-f0-9]{24}\/photo\//.test(r.url()));
@@ -38,10 +38,49 @@ test("a refused photo doesn't undo the save; the dialog stays open to pick anoth
   await expect(dialog).toBeVisible();
   await expect(page.locator("p", { hasText: "Saved even though the photo wasn't." })).toBeVisible();
 
-  await photoInput.setInputFiles(".fixtures/avatar.png");
+  await pickImage(page, photoInput, ".fixtures/avatar.png");
   await dialog.getByRole("button", { name: "Save" }).click();
   await expect(dialog).toBeHidden();
   await expect(page.locator('[data-sidebar="footer"] img')).toHaveAttribute("src", /\/api\/media\/profiles\/[a-f0-9]{24}\/photo\/[a-f0-9]{32}$/);
+});
+
+test("a picked cover is cropped to 3:1 where you put it; cancelling the crop picks nothing", async ({ page }) => {
+  await signIn(page, PEOPLE.ana.email);
+  await page.goto("/profile");
+  await page.getByRole("button", { name: "Edit profile" }).click();
+  const dialog = page.getByRole("dialog", { name: "Edit your profile" });
+  const coverInput = dialog.locator('input[type="file"]').nth(0);
+
+  await coverInput.setInputFiles(".fixtures/avatar.png");
+  const cropper = page.getByRole("dialog", { name: "Cover" });
+  await expect(cropper).toBeVisible();
+  await cropper.getByRole("button", { name: "Cancel" }).click();
+  await expect(cropper).toBeHidden();
+  await expect(dialog.locator("img")).toHaveCount(0); // still no cover (nor photo) to preview
+
+  // The fixture is square: zoomed in twice, the 3:1 crop is 320 × 107 of its pixels.
+  await pickImage(page, coverInput, ".fixtures/avatar.png", async (c) => {
+    await c.getByRole("slider", { name: "Zoom" }).fill("2");
+    const area = (await c.getByTestId("crop-area").boundingBox())!;
+    await page.mouse.move(area.x + area.width / 2, area.y + area.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(area.x + area.width / 2 + 40, area.y + area.height / 2 + 30, { steps: 5 });
+    await page.mouse.up();
+    await shot(page, "image-crop");
+  });
+  await expect(dialog.locator("img")).toHaveCount(1);
+  const uploaded = page.waitForResponse((r) => r.url().endsWith("/api/profiles/me/images/banner") && r.request().method() === "PUT");
+  await dialog.getByRole("button", { name: "Save" }).click();
+  const response = await uploaded;
+  expect(response.status()).toBe(200);
+  const { bannerUrl } = (await response.json()) as { bannerUrl: string };
+  const size = await page.evaluate(async (url) => {
+    const img = new Image();
+    img.src = url;
+    await img.decode();
+    return [img.naturalWidth, img.naturalHeight];
+  }, bannerUrl);
+  expect(size).toEqual([320, 107]);
 });
 
 test("contact details: staff of the club see them, other players don't", async ({ page, browser }) => {

@@ -1,4 +1,4 @@
-import { expect, type Page, test } from "@playwright/test";
+import { expect, type Locator, type Page, test } from "@playwright/test";
 import { E2E, PEOPLE } from "./env";
 
 /** The seeded person's Portuguese number without +351, as they'd type it. */
@@ -20,6 +20,16 @@ export async function signIn(page: Page, email: string, password: string = E2E.p
   await fillSignIn(page, email, password);
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
   await expect(page).toHaveURL(/\/dashboard/);
+}
+
+/** Picks an image in an image slot and accepts the crop dialog that opens (as it is, or after `adjust`). */
+export async function pickImage(page: Page, input: Locator, file: string, adjust?: (cropper: Locator) => Promise<void>) {
+  await input.setInputFiles(file);
+  const cropper = page.getByRole("dialog").filter({ has: page.getByTestId("crop-area") });
+  await expect(cropper).toBeVisible();
+  await adjust?.(cropper);
+  await cropper.getByRole("button", { name: "Use", exact: true }).click();
+  await expect(cropper).toBeHidden();
 }
 
 /** Saves a screenshot next to the specs (`e2e/screenshots/`), for the release notes and reviews. */

@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { E2E, PEOPLE } from "../support/env";
-import { shot, signIn } from "../support/helpers";
+import { pickImage, shot, signIn } from "../support/helpers";
 
 test("a system admin creates a club, assigns someone, and deletes it again", async ({ page }) => {
   await signIn(page, PEOPLE.admin.email);
@@ -9,7 +9,7 @@ test("a system admin creates a club, assigns someone, and deletes it again", asy
   const dialog = page.getByRole("dialog", { name: "Create a club" });
   await dialog.getByLabel("Name").fill("Smash Lisboa");
   await dialog.getByLabel("Location").fill("Lisboa");
-  await dialog.locator('input[type="file"]').nth(1).setInputFiles(".fixtures/avatar.png");
+  await pickImage(page, dialog.locator('input[type="file"]').nth(1), ".fixtures/avatar.png");
   await dialog.getByRole("button", { name: "Save" }).click();
   await expect(page.getByText("Club saved.")).toBeVisible();
   await expect(page.getByText("Smash Lisboa")).toBeVisible();

@@ -62,6 +62,13 @@ export const uiEnUS = {
     /** Toast when the record saved but one of its images didn't. */
     failed: "{image} wasn't saved: {reason}",
     tooBig: "Images can be at most 4 MB.",
+    /** The crop dialog shown after picking an image. */
+    crop: {
+      hint: "Drag to move it. Pinch or scroll to zoom.",
+      area: "Image position. Arrow keys move it; plus and minus zoom.",
+      zoom: "Zoom",
+      use: "Use",
+    },
     reasons: {
       file_too_large: "it's bigger than 4 MB.",
       invalid_image: "that file isn't an image we can read.",
@@ -533,6 +540,12 @@ export const uiPtPT: typeof uiEnUS = {
   images: {
     failed: "{image} não foi guardada: {reason}",
     tooBig: "As imagens podem ter no máximo 4 MB.",
+    crop: {
+      hint: "Arrasta para mover. Afasta os dedos ou usa a roda para fazer zoom.",
+      area: "Posição da imagem. As setas movem-na; mais e menos fazem zoom.",
+      zoom: "Zoom",
+      use: "Usar",
+    },
     reasons: {
       file_too_large: "tem mais de 4 MB.",
       invalid_image: "esse ficheiro não é uma imagem que consigamos ler.",
