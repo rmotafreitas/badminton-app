@@ -1,4 +1,5 @@
 export * from "./api";
+export { BadgesCard, BadgeToasts } from "./badges";
 export { FormDots, GameRow } from "./components";
 export { GameFormDialog } from "./game-form";
 export * from "./stats";

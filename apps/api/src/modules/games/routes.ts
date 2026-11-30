@@ -4,6 +4,7 @@ import {
   GameSchema,
   IdParamsSchema,
   IdSchema,
+  BadgeListSchema,
   RatingHistorySchema,
   RegisterGameBodySchema,
   UpdateGameBodySchema,
@@ -12,7 +13,7 @@ import { Elysia } from "elysia";
 import { z } from "zod";
 import type { Authentication } from "@/http";
 import type { ApiDeps } from "@/modules/deps";
-import { presentGame } from "@/modules/presenters";
+import { presentBadge, presentGame } from "@/modules/presenters";
 
 const errors = { 401: ErrorResponseSchema, 403: ErrorResponseSchema, 404: ErrorResponseSchema, 422: ErrorResponseSchema };
 const list = { 200: GameListSchema, ...errors };
@@ -56,6 +57,11 @@ export function gameRoutes(auth: Authentication, deps: ApiDeps) {
         return { singles: points(history.singles), doubles: points(history.doubles) };
       },
       { auth: true, params: z.object({ playerId: IdSchema }), response: { 200: RatingHistorySchema, ...errors } },
+    )
+    .get(
+      "/badges/:playerId",
+      async ({ actor, params }) => (await deps.getPlayerBadges.execute({ actor, playerId: params.playerId })).map(presentBadge),
+      { auth: true, params: z.object({ playerId: IdSchema }), response: { 200: BadgeListSchema, ...errors } },
     )
     .get("/:id", async ({ actor, params }) => presentGame(await deps.getGame.execute({ actor, gameId: params.id })), {
       auth: true,

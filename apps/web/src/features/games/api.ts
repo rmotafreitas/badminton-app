@@ -1,4 +1,4 @@
-import type { Game, RatingHistory, RegisterGameBody, UpdateGameBody } from "@bb/contracts";
+import type { Badge, Game, RatingHistory, RegisterGameBody, UpdateGameBody } from "@bb/contracts";
 import { type QueryClient, queryOptions } from "@tanstack/react-query";
 import { type Api, unwrap } from "@/app/api";
 import { staleTime } from "@/app/query-client";
@@ -119,6 +119,15 @@ export const ratingHistoryQuery = (api: Api, playerId: string) =>
   queryOptions({
     queryKey: ["games", "ratings", playerId] as const,
     queryFn: async () => unwrap(await api.games.ratings({ playerId }).get()) as RatingHistory,
+    staleTime: staleTime.own,
+    meta: { persist: true },
+  });
+
+/** Every badge of a player, earned or not. Under `games`, so a saved or deleted game refreshes it. */
+export const badgesQuery = (api: Api, playerId: string) =>
+  queryOptions({
+    queryKey: ["games", "badges", playerId] as const,
+    queryFn: async () => unwrap(await api.games.badges({ playerId }).get()) as Badge[],
     staleTime: staleTime.own,
     meta: { persist: true },
   });

@@ -1,6 +1,7 @@
 import {
   type Actor,
   applyGame,
+  type Badge,
   BusinessRuleViolation,
   canChangeGame,
   DEFAULT_RATING,
@@ -15,6 +16,7 @@ import {
   lineupProblem,
   NotFound,
   type Ratings,
+  playerBadges,
   playersProblem,
   registerGameProblem,
   ratingTimeline,
@@ -205,13 +207,26 @@ export class ListSharedGames {
   }
 }
 
+/** Every game that could move a player's rating: all games of the clubs they played in, in no particular order. */
+async function gamesAroundPlayer(games: GameRepository, playerId: string): Promise<Game[]> {
+  const clubIds = [...new Set((await games.listByPlayer(playerId)).map((g) => g.clubId))];
+  return (await Promise.all(clubIds.map((id) => games.listAllByClub(id)))).flat();
+}
+
 /** A player's rating after each game, for the profile chart. Ratings are public within the app, like profiles. */
 export class GetRatingHistory {
   constructor(private readonly deps: Pick<Deps, "games">) {}
   async execute({ playerId }: { actor: Actor; playerId: string }) {
     if (!isObjectId(playerId)) return { singles: [], doubles: [] };
-    const clubIds = [...new Set((await this.deps.games.listByPlayer(playerId)).map((g) => g.clubId))];
-    const games = (await Promise.all(clubIds.map((id) => this.deps.games.listAllByClub(id)))).flat();
-    return ratingTimeline(games, playerId);
+    return ratingTimeline(await gamesAroundPlayer(this.deps.games, playerId), playerId);
+  }
+}
+
+/** A player's badges. Public within the app, like ratings: they say no more than the rating history does. */
+export class GetPlayerBadges {
+  constructor(private readonly deps: Pick<Deps, "games">) {}
+  async execute({ playerId }: { actor: Actor; playerId: string }): Promise<Badge[]> {
+    if (!isObjectId(playerId)) return playerBadges([], playerId);
+    return playerBadges(await gamesAroundPlayer(this.deps.games, playerId), playerId);
   }
 }

@@ -3,12 +3,14 @@ import { PEOPLE } from "../support/env";
 import { gameForm } from "../support/game-form";
 import { shot, signIn } from "../support/helpers";
 
-const singlesRating = (page: import("@playwright/test").Page) =>
+const singlesRatingCell = (page: import("@playwright/test").Page) =>
   page.getByText("Singles rating").locator("xpath=ancestor::*[@data-slot='card'][1]").locator(".tabular").first();
+/** The number alone: with no singles game yet it reads "200 (?)". */
+const singlesRating = async (page: import("@playwright/test").Page) => Number.parseInt(await singlesRatingCell(page).innerText(), 10);
 
 test("register, review, edit and delete a game — ratings follow every step", async ({ page }) => {
   await signIn(page, PEOPLE.ana.email);
-  const start = Number(await singlesRating(page).innerText());
+  const start = await singlesRating(page);
 
   // Register from the top bar's "New game" menu. A player starts on team 1; nothing is typed.
   await page.getByRole("button", { name: "New game" }).click();
@@ -31,12 +33,12 @@ test("register, review, edit and delete a game — ratings follow every step", a
   await expect(page.getByRole("link", { name: /Ana Silva.*Bruno Costa/s }).first()).toBeVisible();
   await page.getByRole("link", { name: "Dashboard" }).first().click();
   // Exact numbers depend on everyone's ratings (other specs play games too): a win raises it.
-  await expect.poll(async () => Number(await singlesRating(page).innerText())).toBeGreaterThan(start);
+  await expect.poll(async () => singlesRating(page)).toBeGreaterThan(start);
   await shot(page, "dashboard");
 
   // Detail → edit: Bruno won after all.
   await page.getByRole("link", { name: /Ana Silva.*Bruno Costa/s }).first().click();
-  await expect(page.getByText("Winner")).toBeVisible();
+  await expect(page.getByText("Winner", { exact: true })).toBeVisible();
   await shot(page, "game-detail");
   await page.getByRole("button", { name: "Edit" }).click();
   const edit = page.getByRole("dialog", { name: "Edit game" });
@@ -45,7 +47,7 @@ test("register, review, edit and delete a game — ratings follow every step", a
   await edit.getByRole("button", { name: "Save" }).click();
   await expect(edit).toBeHidden();
   await page.getByRole("link", { name: "Dashboard" }).first().click();
-  await expect.poll(async () => Number(await singlesRating(page).innerText())).toBeLessThan(start);
+  await expect.poll(async () => singlesRating(page)).toBeLessThan(start);
 
   // Delete: the rating replay brings Ana back to where she started.
   await page.goBack();
@@ -54,7 +56,7 @@ test("register, review, edit and delete a game — ratings follow every step", a
   await expect(page).toHaveURL(/\/games$/);
   await expect(page.getByText("Game deleted.")).toBeVisible();
   await page.getByRole("link", { name: "Dashboard" }).first().click();
-  await expect(singlesRating(page)).toHaveText(String(start));
+  await expect.poll(() => singlesRating(page)).toBe(start);
 });
 
 test("doubles: four distinct players, and a coach can register for the club", async ({ page }) => {

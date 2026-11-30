@@ -56,7 +56,7 @@ export function applyGame(table: Map<string, Ratings>, game: Pick<Game, "type" |
 }
 
 /** In the order they were played; games entered for the same moment, in the order they were entered. */
-const chronological = <G extends Pick<Game, "playedAt" | "createdAt">>(games: readonly G[]): G[] =>
+export const chronological = <G extends Pick<Game, "playedAt" | "createdAt">>(games: readonly G[]): G[] =>
   [...games].sort((a, b) => a.playedAt.getTime() - b.playedAt.getTime() || a.createdAt.getTime() - b.createdAt.getTime());
 
 /**

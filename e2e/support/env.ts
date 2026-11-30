@@ -37,6 +37,8 @@ export const PEOPLE = {
   bruno: { email: "bruno@e2e.test", name: "Bruno Costa", phone: "+351911000004" },
   rui: { email: "rui@e2e.test", name: "Rui Santos", phone: "+351911000222" },
   clara: { email: "clara@e2e.test", name: "Clara Clube", phone: "+351911000005" },
+  /** Plays only in the badges spec, so her first game always earns her first badges. */
+  bea: { email: "bea@e2e.test", name: "Beatriz Badges", phone: "+351911000007" },
   /** A player in no club yet (system admins are never in one). */
   nuno: { email: "nuno@e2e.test", name: "Nuno Novo", phone: "+351911000006" },
 } as const;
