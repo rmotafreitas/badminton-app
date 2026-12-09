@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { type GameSet, type GameType, playerBadges } from "@bb/domain";
+import { type GameSet, type GameType, playerBadges, setScoreProblem, wonEasily, wonNarrowly } from "@bb/domain";
 
 let seq = 0;
 const game = (type: GameType, team1: string[], team2: string[], sets: GameSet[]) => {
@@ -42,6 +42,50 @@ describe("badges", () => {
     expect(badge(games, "a", "comeback").value).toBe(0);
     expect(badge(games, "a", "dominant").value).toBe(1);
     expect(badge(games, "a", "clutch").value).toBe(1);
+  });
+
+  it("a narrow set and a one-sided win mean the same whatever the set was played to", () => {
+    const one = (us: number, them: number) => [singles("a", "b", [{ team1Score: us, team2Score: them }])];
+    // By two points (or 30–29), at any length; by three is not narrow.
+    for (const [us, them] of [[21, 19], [12, 10], [22, 20], [30, 29], [9, 7]] as const) expect(badge(one(us, them), "a", "clutch").value).toBe(1);
+    for (const [us, them] of [[21, 18], [11, 8], [15, 5]] as const) expect(badge(one(us, them), "a", "clutch").value).toBe(0);
+    // The loser of a narrow set earns nothing for it.
+    expect(badge(one(21, 19), "b", "clutch").value).toBe(0);
+    // By half the winner's points or more: 10 of 21 (as before), 7 of 15, 5 of 11, 3 of 7.
+    for (const [us, them] of [[21, 11], [21, 0], [15, 8], [11, 6], [7, 4]] as const) expect(badge(one(us, them), "a", "dominant").value).toBe(1);
+    for (const [us, them] of [[21, 12], [15, 9], [11, 7], [22, 20]] as const) expect(badge(one(us, them), "a", "dominant").value).toBe(0);
+    // Every set has to be one-sided.
+    const split = [singles("a", "b", [{ team1Score: 21, team2Score: 5 }, { team1Score: 21, team2Score: 15 }])];
+    expect(badge(split, "a", "dominant").value).toBe(0);
+  });
+
+  it("every set the first rules counted still counts, for any score the app accepts; up to 21 no set is both narrow and easy", () => {
+    // The first rules: narrow = won past 21, easy = won by 10 or more.
+    for (let us = 0; us <= 30; us++) {
+      for (let them = 0; them < us; them++) {
+        if (setScoreProblem(us, them)) continue;
+        const score = [us, them] as const;
+        if (us > 21) expect([us, them, wonNarrowly(score)]).toEqual([us, them, true]);
+        if (us - them >= 10) expect([us, them, wonEasily(score)]).toEqual([us, them, true]);
+        // Past 21 a score play can't produce but the app accepts (22–12, entered by mistake) is both: both used to count.
+        if (us <= 21) expect([us, them, wonNarrowly(score) && wonEasily(score)]).toEqual([us, them, false]);
+        // A lost set is neither.
+        expect(wonNarrowly([them, us]) || wonEasily([them, us])).toBe(false);
+      }
+    }
+    // The shortest set there is: by two is narrow, not easy.
+    expect([wonNarrowly([5, 3]), wonEasily([5, 3]), wonEasily([5, 2])]).toEqual([true, false, true]);
+  });
+
+  it("a won game with a lost set in it is not a one-sided win, and its narrow sets still count", () => {
+    const sets = [{ team1Score: 21, team2Score: 5 }, { team1Score: 19, team2Score: 21 }, { team1Score: 21, team2Score: 3 }];
+    expect(badge([singles("a", "b", sets)], "a", "dominant").value).toBe(0);
+    expect(badge([singles("a", "b", sets)], "b", "clutch").value).toBe(1);
+  });
+
+  it("the top tier of 'social' is within reach of a small club", () => {
+    const others = Array.from({ length: 12 }, (_, i) => `p${i}`);
+    expect(badge(others.map((id) => singles("a", id)), "a", "social")).toMatchObject({ value: 12, level: 3 });
   });
 
   it("giant killer uses the ratings before the game", () => {

@@ -17,14 +17,14 @@ export const BADGES = {
   giantKiller: [50, 100, 200],
   /** Wins after losing the first set. */
   comeback: [1, 5, 15],
-  /** Sets won past 21 (a deuce: 22–20 and up). */
+  /** Sets won by the narrowest margin: two points (21–19, 12–10, 22–20), or 30–29. See `wonNarrowly`. */
   clutch: [1, 10, 25],
-  /** Wins taking every set by 10 points or more. */
+  /** Wins taking every set by half the winner's points (rounded down, 10 at most) or more: 21–11, 15–8, 11–6. See `wonEasily`. */
   dominant: [1, 5, 15],
   /** Games played in the lesser-played of singles and doubles. */
   allRounder: [1, 10, 25],
-  /** Different people played with or against. */
-  social: [5, 10, 20],
+  /** Different people played with or against. The top tier is within reach of a club of fifteen. */
+  social: [3, 7, 12],
   /** Wins with the same doubles partner (the best partnership). */
   partnership: [5, 15, 30],
   /** Highest rating reached, singles or doubles. */
@@ -57,8 +57,23 @@ export interface Badge {
 
 type BadgeGame = Pick<Game, "id" | "type" | "team1PlayerIds" | "team2PlayerIds" | "sets" | "playedAt" | "createdAt">;
 
-const SET_POINTS = 21;
-const DOMINANT_MARGIN = 10;
+// The two badges about how a set was won work for a set played to any number (7, 11, 15, 21): what a set was played
+// to is not stored, so they are defined by the score alone. They were first written for sets to 21 (narrow = won
+// past 21, easy = won by 10 or more), and everything those rules counted still counts, so widening them took no
+// badge away from anyone. That only shows for a score play can't produce but the app accepts (25–20, 22–12).
+const FULL_SET = 21;
+const FULL_SET_EASY_MARGIN = 10;
+/**
+ * A set won as narrowly as the rules allow: by two points, or 30–29. Any set won past 21 counts too: in play that
+ * is always by two (or 30–29), and for a score entered by mistake (25–20) it is what the first rule counted.
+ */
+export const wonNarrowly = ([us, them]: readonly [number, number]) => us > them && (us - them <= 2 || us > FULL_SET);
+/**
+ * A set won by half the winner's points (rounded down) or more: by 10 at 21, 7 at 15, 5 at 11. Never by less than
+ * three points, so no set won at 21 or under is both narrow and easy (5–3); and never more than 10 is asked, which
+ * is the first rule for a score past 21.
+ */
+export const wonEasily = ([us, them]: readonly [number, number]) => us - them >= Math.max(3, Math.min(FULL_SET_EASY_MARGIN, Math.floor(us / 2)));
 
 /**
  * A player's badges, from the games that could move their rating (the clubs they played in, like the rating
@@ -87,7 +102,7 @@ export function playerBadges(games: readonly BadgeGame[], playerId: string): Bad
   let wins = 0;
   let run = 0;
   let comebacks = 0;
-  let deuces = 0;
+  let narrow = 0;
   let routs = 0;
 
   for (const game of chronological(games)) {
@@ -113,7 +128,7 @@ export function playerBadges(games: readonly BadgeGame[], playerId: string): Bad
     // The starting rating counts as reached: someone who has only lost peaked where everyone starts.
     const change = changes.find((c) => c.playerId === playerId);
     if (change) reach("peak", Math.max(change.before, change.after), game);
-    reach("clutch", (deuces += sets.filter(([us, them]) => us > them && us > SET_POINTS).length), game);
+    reach("clutch", (narrow += sets.filter(wonNarrowly).length), game);
 
     // A draw (equal sets) breaks a run of wins, like a loss.
     run = won ? run + 1 : 0;
@@ -123,7 +138,7 @@ export function playerBadges(games: readonly BadgeGame[], playerId: string): Bad
     reach("giantKiller", Math.round(before(theirs) - before(mine)), game);
     const [first] = sets;
     if (sets.length > 1 && first && first[0] < first[1]) reach("comeback", ++comebacks, game);
-    if (sets.every(([us, them]) => us - them >= DOMINANT_MARGIN)) reach("dominant", ++routs, game);
+    if (sets.every(wonEasily)) reach("dominant", ++routs, game);
     const partner = mine.find((id) => id !== playerId);
     if (partner) {
       const count = (partnerWins.get(partner) ?? 0) + 1;

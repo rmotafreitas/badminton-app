@@ -20,8 +20,9 @@ test("a first game earns badges: a toast at once, then on the profile", async ({
   await dialog.getByRole("button", { name: "Save" }).click();
   await expect(dialog).toBeHidden();
 
-  // 21–9: first game, first win, and every set by 10 or more.
-  for (const name of ["Regular", "Winner", "Dominant"]) await expect(page.getByText(`New badge: ${name}`)).toBeVisible();
+  // 21–9: first game, first win, and a one-sided set. Three badges, one toast naming them.
+  await expect(page.getByText("3 new badges")).toBeVisible();
+  await expect(page.getByText("Regular · Winner · Dominant")).toBeVisible();
   // Saving opens the games list; the profile has the badges.
   await page.getByRole("link", { name: "Profile" }).first().click();
   await expect(badges).toContainText("3 of 11 earned");

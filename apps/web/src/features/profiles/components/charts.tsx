@@ -32,7 +32,8 @@ export function RatingChart({ history }: { history: RatingHistory }) {
   const max = Math.ceil((Math.max(...values) + 15) / 10) * 10;
   return (
     <ChartContainer config={config} className="aspect-auto h-64 w-full">
-      <AreaChart data={data} margin={{ left: -12, right: 8, top: 8 }}>
+      {/* No negative left margin: a four-digit rating needs the whole axis width. */}
+      <AreaChart data={data} margin={{ left: 0, right: 8, top: 8 }}>
         <defs>
           {(["singles", "doubles"] as const).map((key) => (
             <linearGradient key={key} id={`fill-${key}`} x1="0" y1="0" x2="0" y2="1">

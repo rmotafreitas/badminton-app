@@ -6,13 +6,14 @@ import { toast } from "sonner";
 import { useAppContext } from "@/app/context";
 import { useDictionary, useLanguage } from "@/shared/i18n";
 import { fmt } from "@/shared/i18n/ui";
-import { formatDate } from "@/shared/lib/format";
+import { formatDate, formatShortDate } from "@/shared/lib/format";
 import { cn } from "@/shared/lib/utils";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/shared/ui/card";
 import { Progress } from "@/shared/ui/progress";
 import { Skeleton } from "@/shared/ui/skeleton";
 import { badgesQuery } from "./api";
 import { BADGE_ICONS } from "./badge-icons";
+import { badgeNews, badgeProgress, byTierThenProgress, tierName } from "./badge-logic";
 import { TitleIcon } from "@/shared/components/icons";
 
 const ICONS = BADGE_ICONS;
@@ -25,28 +26,18 @@ const TIER_STYLES = [
   "bg-sky-400/20 text-sky-700 dark:text-sky-300",
 ];
 
-/** A badge's tier name: the top tier is always gold or platinum, so a 3-tier badge reads bronze/silver/gold. */
-const tierName = (tiers: readonly string[], level: number) => tiers[level - 1] ?? "";
-
 function BadgeTile({ badge }: { badge: Badge }) {
   const dict = useDictionary().ui.badges;
   const { lang } = useLanguage();
   const Icon = ICONS[badge.id];
   const complete = badge.level === badge.thresholds.length;
   const next = badge.thresholds[badge.level];
-  const goal = badge.thresholds[complete ? badge.level - 1 : badge.level] ?? 0;
-  const previous = badge.level > 0 ? (badge.thresholds[badge.level - 1] ?? 0) : 0;
-  // Progress within the current tier; the first tier counts from where the measure starts (a rating doesn't start at 0).
-  const from = badge.level === 0 ? badge.start : previous;
-  const percent = next === undefined ? 100 : Math.max(0, Math.min(100, ((badge.value - from) / (next - from)) * 100));
   const last = badge.earned.at(-1);
   const tier = tierName(dict.tiers, badge.level);
   return (
-    <li
-      className={cn("flex flex-col gap-2 rounded-xl border p-3", badge.level === 0 && "bg-muted/30")}
-      title={last ? fmt(dict.earnedOn, { tier, date: formatDate(last.playedAt, lang) }) : dict.locked}
-    >
-      <div className="flex items-center gap-3">
+    <li className={cn("flex flex-col gap-2 rounded-xl border p-3", badge.level === 0 && "bg-muted/30")}>
+      {/* On a phone the icon sits above the name: beside it, two columns leave a name about 70px, less than one word. */}
+      <div className="flex flex-col items-start gap-2 sm:flex-row sm:items-center sm:gap-3">
         <span
           className={cn(
             "flex size-10 shrink-0 items-center justify-center rounded-full [&_svg]:size-5",
@@ -55,17 +46,39 @@ function BadgeTile({ badge }: { badge: Badge }) {
         >
           <Icon weight="duotone" />
         </span>
-        <div className="min-w-0">
-          <div className={cn("truncate text-sm font-semibold", badge.level === 0 && "text-muted-foreground")}>{dict.names[badge.id]}</div>
-          <div className="truncate text-xs text-muted-foreground">{badge.level > 0 ? tier : dict.locked}</div>
+        {/* Names wrap instead of being cut; a word longer than the tile breaks rather than spilling out of it. */}
+        <div className="min-w-0 max-w-full">
+          <div className={cn("text-sm leading-tight font-semibold text-balance [overflow-wrap:anywhere]", badge.level === 0 && "text-muted-foreground")}>
+            {dict.names[badge.id]}
+          </div>
+          {/* The tier and when it was earned: on the tile, because a phone has no hover to show a tooltip. */}
+          <div className="text-xs text-muted-foreground">
+            {last ? (
+              <>
+                <span aria-hidden>
+                  {tier} · {formatShortDate(last.playedAt, lang)}
+                </span>
+                <span className="sr-only">{fmt(dict.earnedOn, { tier, date: formatDate(last.playedAt, lang) })}</span>
+              </>
+            ) : (
+              dict.locked
+            )}
+          </div>
         </div>
       </div>
-      <p className="text-xs leading-snug text-muted-foreground">{fmt(dict.goals[badge.id], { n: goal })}</p>
+      {/* What is counted; the line under it says how far along ("3 / 10") or, with every tier earned, the count itself. */}
+      {/* Takes the spare height, so the bars of a row line up whatever the length of the text above them. */}
+      <p className="flex-1 text-xs leading-snug text-muted-foreground">
+        {dict.measures[badge.id]}
+      </p>
       {complete ? (
-        <p className="text-xs font-medium text-primary">{dict.complete}</p>
+        <div className="flex flex-wrap items-baseline justify-between gap-x-2">
+          <p className="text-xs font-medium text-primary">{dict.complete}</p>
+          <span className="tabular ml-auto text-[11px] text-muted-foreground">{Math.round(badge.value)}</span>
+        </div>
       ) : (
         <div className="space-y-1">
-          <Progress value={percent} className="h-1.5" />
+          <Progress value={badgeProgress(badge) * 100} className="h-1.5" />
           <div className="tabular text-right text-[11px] text-muted-foreground">
             {Math.round(badge.value)} / {next}
           </div>
@@ -75,12 +88,12 @@ function BadgeTile({ badge }: { badge: Badge }) {
   );
 }
 
-/** Every badge of a player, earned ones first (highest tier first), then the rest by progress. */
+/** Every badge of a player: highest tier first, and within a tier the one closest to its next tier first. */
 export function BadgesCard({ playerId }: { playerId: string }) {
   const dict = useDictionary().ui.badges;
   const { api } = useAppContext();
   const badges = useQuery(badgesQuery(api, playerId));
-  const sorted = [...(badges.data ?? [])].sort((a, b) => b.level - a.level || b.earned.length - a.earned.length);
+  const sorted = [...(badges.data ?? [])].sort(byTierThenProgress);
   const earned = sorted.filter((b) => b.level > 0).length;
   return (
     <Card>
@@ -120,14 +133,10 @@ export function useBadgeToasts(userId: string) {
     const before = known.current?.userId === userId ? known.current.levels : null;
     known.current = { userId, levels };
     if (!before) return;
-    for (const badge of data) {
-      if (badge.level <= (before.get(badge.id) ?? 0)) continue;
-      const Glyph = ICONS[badge.id];
-      toast.success(fmt(dict.newBadge, { name: dict.names[badge.id] }), {
-        icon: <Glyph weight="duotone" className="size-5 text-primary" />,
-        description: `${tierName(dict.tiers, badge.level)} · ${fmt(dict.goals[badge.id], { n: badge.thresholds[badge.level - 1] ?? 0 })}`,
-      });
-    }
+    const news = badgeNews(before, data, dict);
+    if (!news) return;
+    const Glyph = news.badge ? ICONS[news.badge] : MedalIcon;
+    toast.success(news.title, { icon: <Glyph weight="duotone" className="size-5 text-primary" />, description: news.description });
   }, [data, userId, dict]);
 }
 
