@@ -62,14 +62,15 @@ function TeamColumn({ game, side }: { game: Game; side: "team1" | "team2" }) {
 }
 
 /**
- * How the game moved everyone: who was the favourite, then each player's rating before and after. Loads after the
+ * How the game moved everyone: what the ratings expected, what happened, then each player's rating before and after. Loads after the
  * game itself (the page never waits for it), and stays hidden if it can't be loaded.
  */
 function RatingCard({ game, ratings }: { game: Game; ratings: GameRatings | undefined }) {
   const dict = useDictionary().ui;
   const t = dict.games;
   const byPlayer = new Map(ratings?.players.map((p) => [p.playerId, p]));
-  const chance1 = ratings ? Math.round(ratings.team1WinChance * 100) : 50;
+  const expected1 = ratings ? Math.round(ratings.team1Expected * 100) : 50;
+  const played1 = ratings ? Math.round(ratings.team1Performance * 100) : 50;
   const firstNames = (side: "team1" | "team2") =>
     (side === "team1" ? game.team1Players : game.team2Players).map((p) => (p.name || dict.common.unknownPlayer).split(" ")[0]).join(" & ");
   return (
@@ -89,20 +90,30 @@ function RatingCard({ game, ratings }: { game: Game; ratings: GameRatings | unde
           <Skeleton className="h-28" />
         ) : (
           <>
-            <div className="space-y-1.5">
-              <p className="text-xs font-medium tracking-wide text-muted-foreground uppercase">{t.winChance}</p>
-              <div className="tabular flex items-baseline justify-between gap-3 text-sm">
-                <span className="min-w-0 truncate">
-                  <span className="font-semibold">{chance1}%</span> <span className="text-muted-foreground">{firstNames("team1")}</span>
-                </span>
-                <span className="min-w-0 truncate text-right">
-                  <span className="text-muted-foreground">{firstNames("team2")}</span> <span className="font-semibold">{100 - chance1}%</span>
-                </span>
-              </div>
-              <div className="flex h-2 gap-0.5 overflow-hidden rounded-full" aria-hidden>
-                <div className="rounded-full bg-primary" style={{ width: `${chance1}%` }} />
-                <div className="flex-1 rounded-full bg-muted-foreground/30" />
-              </div>
+            {/* The same measure twice: what the ratings expected, and what happened. The difference is what moved. */}
+            <div className="space-y-3">
+              {(
+                [
+                  [t.ratingExpected, expected1],
+                  [t.ratingPlayed, played1],
+                ] as const
+              ).map(([label, share]) => (
+                <div key={label} className="space-y-1.5">
+                  <p className="text-xs font-medium tracking-wide text-muted-foreground uppercase">{label}</p>
+                  <div className="tabular flex items-baseline justify-between gap-3 text-sm">
+                    <span className="min-w-0 truncate">
+                      <span className="font-semibold">{share}%</span> <span className="text-muted-foreground">{firstNames("team1")}</span>
+                    </span>
+                    <span className="min-w-0 truncate text-right">
+                      <span className="text-muted-foreground">{firstNames("team2")}</span> <span className="font-semibold">{100 - share}%</span>
+                    </span>
+                  </div>
+                  <div className="flex h-2 gap-0.5 overflow-hidden rounded-full" aria-hidden>
+                    <div className="rounded-full bg-primary" style={{ width: `${share}%` }} />
+                    <div className="flex-1 rounded-full bg-muted-foreground/30" />
+                  </div>
+                </div>
+              ))}
             </div>
             <ul className="divide-y">
               {[...game.team1Players, ...game.team2Players].map((p) => {
@@ -123,6 +134,7 @@ function RatingCard({ game, ratings }: { game: Game; ratings: GameRatings | unde
                 );
               })}
             </ul>
+            <p className="text-xs text-muted-foreground">{t.ratingRule}</p>
           </>
         )}
       </CardContent>

@@ -1,3 +1,4 @@
+import { DEFAULT_RATING } from "@/identity/user";
 import { type Game, gameOutcome } from "./game";
 import { applyGame, chronological, type Ratings } from "./rating";
 
@@ -27,7 +28,7 @@ export const BADGES = {
   /** Wins with the same doubles partner (the best partnership). */
   partnership: [5, 15, 30],
   /** Highest rating reached, singles or doubles. */
-  peak: [250, 300, 400],
+  peak: [DEFAULT_RATING + 50, DEFAULT_RATING + 100, DEFAULT_RATING + 200],
 } as const satisfies Record<string, readonly number[]>;
 
 export type BadgeId = keyof typeof BADGES;
@@ -47,6 +48,8 @@ export interface Badge {
   readonly level: number;
   /** The tier thresholds, lowest first. */
   readonly thresholds: readonly number[];
+  /** Where the measure starts: 0, or the starting rating for "peak". Progress to the first tier counts from here. */
+  readonly start: number;
   /** Where the player stands now on the badge's measure (games, wins, points of rating gap…). */
   readonly value: number;
   readonly earned: readonly BadgeTier[];
@@ -63,6 +66,8 @@ const DOMINANT_MARGIN = 10;
  */
 export function playerBadges(games: readonly BadgeGame[], playerId: string): Badge[] {
   const value: Record<BadgeId, number> = Object.fromEntries(BADGE_IDS.map((id) => [id, 0])) as Record<BadgeId, number>;
+  // Before any game the peak is where everyone starts, not zero.
+  value.peak = DEFAULT_RATING;
   const earned: Record<BadgeId, BadgeTier[]> = Object.fromEntries(BADGE_IDS.map((id) => [id, []])) as unknown as Record<BadgeId, BadgeTier[]>;
   /** Raises a measure (never lowers it) and records each tier it passes, with the game that passed it. */
   const reach = (id: BadgeId, next: number, game: BadgeGame) => {
@@ -105,7 +110,7 @@ export function playerBadges(games: readonly BadgeGame[], playerId: string): Bad
     reach("allRounder", Math.min(played.SINGLES, played.DOUBLES), game);
     for (const id of [...mine, ...theirs]) if (id !== playerId) people.add(id);
     reach("social", people.size, game);
-    // The starting rating counts as reached: someone who has only lost peaked at 200.
+    // The starting rating counts as reached: someone who has only lost peaked where everyone starts.
     const change = changes.find((c) => c.playerId === playerId);
     if (change) reach("peak", Math.max(change.before, change.after), game);
     reach("clutch", (deuces += sets.filter(([us, them]) => us > them && us > SET_POINTS).length), game);
@@ -127,5 +132,5 @@ export function playerBadges(games: readonly BadgeGame[], playerId: string): Bad
     }
   }
 
-  return BADGE_IDS.map((id) => ({ id, level: earned[id].length, thresholds: BADGES[id], value: value[id], earned: earned[id] }));
+  return BADGE_IDS.map((id) => ({ id, level: earned[id].length, thresholds: BADGES[id], start: id === "peak" ? DEFAULT_RATING : 0, value: value[id], earned: earned[id] }));
 }

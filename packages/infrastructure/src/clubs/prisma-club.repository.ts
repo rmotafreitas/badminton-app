@@ -63,7 +63,7 @@ export class PrismaClubRepository implements ClubRepository {
       },
     });
     if (!row) return null;
-    const played = await this.gamesPlayed(row.users.map((u) => u.id));
+    const played = await this.gamesPlayed(id, row.users.map((u) => u.id));
     return {
       ...toClub(row),
       members: row.users.map((u) => ({
@@ -81,13 +81,16 @@ export class PrismaClubRepository implements ClubRepository {
     };
   }
 
-  /** Games of each type every one of `userIds` played (in any club), from one query over the players' games. */
-  private async gamesPlayed(userIds: readonly string[]): Promise<Map<string, Record<GameType, number>>> {
+  /**
+   * Games of each type every one of `userIds` played in this club, from one query. In this club only, like the
+   * rating beside it: someone who came from another club is unranked here until they play here.
+   */
+  private async gamesPlayed(clubId: string, userIds: readonly string[]): Promise<Map<string, Record<GameType, number>>> {
     const counts = new Map<string, Record<GameType, number>>();
     if (!userIds.length) return counts;
     const ids = [...userIds];
     const games = await this.db.game.findMany({
-      where: { OR: [{ team1PlayerIds: { hasSome: ids } }, { team2PlayerIds: { hasSome: ids } }] },
+      where: { clubId, OR: [{ team1PlayerIds: { hasSome: ids } }, { team2PlayerIds: { hasSome: ids } }] },
       select: { type: true, team1PlayerIds: true, team2PlayerIds: true },
     });
     const wanted = new Set(ids);

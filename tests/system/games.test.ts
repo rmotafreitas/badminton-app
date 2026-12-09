@@ -28,12 +28,12 @@ describe("registering games", () => {
     expect(res.status).toBe(200);
     expect(res.data).toMatchObject({ winner: "team1", team1SetsWon: 1, isQuickMode: true });
     expect(res.data?.team1Players[0]).toMatchObject({ id: a.id, name: "Ana", photoUrl: null });
-    expect(api.store.users.get(a.id)!.eloSingles).toBe(216);
-    expect(api.store.users.get(b.id)!.eloSingles).toBe(184);
-    expect(api.store.users.get(a.id)!.eloDoubles).toBe(200);
+    expect(api.store.users.get(a.id)!.eloSingles).toBe(1019);
+    expect(api.store.users.get(b.id)!.eloSingles).toBe(981);
+    expect(api.store.users.get(a.id)!.eloDoubles).toBe(1000);
   });
 
-  it("the roster counts each member's games per type, so an unplayed 200 is told apart from a played one", async () => {
+  it("the roster counts each member's games per type, so an unplayed starting rating is told apart from a played one", async () => {
     const api = testApi();
     const { club, a, b, c } = club4(api);
     await api.as(a).games.post(singles(club.id, a.id, b.id));
@@ -41,7 +41,7 @@ describe("registering games", () => {
     const counts = (id: string) => members.find((m) => m.id === id);
     expect(counts(a.id)).toMatchObject({ singlesGames: 1, doublesGames: 0 });
     expect(counts(b.id)).toMatchObject({ singlesGames: 1, doublesGames: 0 });
-    expect(counts(c.id)).toMatchObject({ eloSingles: 200, singlesGames: 0, doublesGames: 0 });
+    expect(counts(c.id)).toMatchObject({ eloSingles: 1000, singlesGames: 0, doublesGames: 0 });
   });
 
   it("badges are public within the app and follow the games", async () => {
@@ -125,7 +125,7 @@ describe("saving a game twice", () => {
     expect(again.status).toBe(200);
     expect(again.data).toEqual(first.data!);
     expect(api.store.games.size).toBe(1);
-    expect(api.store.users.get(a.id)!.eloSingles).toBe(216);
+    expect(api.store.users.get(a.id)!.eloSingles).toBe(1019);
   });
 
   it("someone else's game id is refused, without showing the game", async () => {
@@ -144,7 +144,7 @@ describe("saving a game twice", () => {
     const [one, two] = await Promise.all([1, 2].map(() => api.as(a).games.post({ ...singles(club.id, a.id, b.id), id })));
     expect([one!.status, two!.status]).toEqual([200, 200]);
     expect(api.store.games.size).toBe(1);
-    expect(api.store.users.get(a.id)!.eloSingles).toBe(216);
+    expect(api.store.users.get(a.id)!.eloSingles).toBe(1019);
   });
 
   it("the other player entering the same result minutes later is told it's already there", async () => {
@@ -158,7 +158,7 @@ describe("saving a game twice", () => {
     expect(res.status).toBe(409);
     expect(res.error?.value).toMatchObject({ code: "duplicate_game", details: { gameId: first.id } });
     expect(api.store.games.size).toBe(1);
-    expect(api.store.users.get(b.id)!.eloSingles).toBe(184);
+    expect(api.store.users.get(b.id)!.eloSingles).toBe(981);
   });
 
   it("'save anyway' stores a second game; a different score or a later time is never questioned", async () => {
@@ -208,8 +208,8 @@ describe("score rules on the server", () => {
     const { club, a, b } = club4(api);
     const res = await api.as(a).games.post(singles(club.id, a.id, b.id, [{ team1Score: 21, team2Score: 15 }, { team1Score: 15, team2Score: 21 }]));
     expect(res.data).toMatchObject({ winner: null, team1SetsWon: 1, team2SetsWon: 1 });
-    expect(api.store.users.get(a.id)!.eloSingles).toBe(200);
-    expect(api.store.users.get(b.id)!.eloSingles).toBe(200);
+    expect(api.store.users.get(a.id)!.eloSingles).toBe(1000);
+    expect(api.store.users.get(b.id)!.eloSingles).toBe(1000);
   });
 });
 
@@ -264,8 +264,8 @@ describe("changing games", () => {
     expect(res.status).toBe(200);
     const ra = api.store.users.get(a.id)!.eloSingles;
     const rb = api.store.users.get(b.id)!.eloSingles;
-    expect(ra + rb).toBe(400);
-    expect(ra).toBeGreaterThan(200);
+    expect(ra + rb).toBe(2000);
+    expect(ra).toBeGreaterThan(1000);
   });
 
   it("deleting replays too, and players outside the game can't delete it", async () => {
@@ -275,8 +275,8 @@ describe("changing games", () => {
     expect((await api.as(c).games({ id: game.id }).delete()).status).toBe(404);
     expect((await api.as(b).games({ id: game.id }).delete()).status).toBe(204);
     // Their only game is gone, so both are back at the default rating.
-    expect(api.store.users.get(a.id)!.eloSingles).toBe(200);
-    expect(api.store.users.get(b.id)!.eloSingles).toBe(200);
+    expect(api.store.users.get(a.id)!.eloSingles).toBe(1000);
+    expect(api.store.users.get(b.id)!.eloSingles).toBe(1000);
   });
 
   it("a rating failure never fails the game write", async () => {
@@ -297,10 +297,10 @@ describe("rating history", () => {
     api.clock.advance(60_000);
     await api.as(c).games.post(singles(club.id, c.id, a.id));
     const history = (await api.as(b).games.ratings({ playerId: a.id }).get()).data!;
-    expect(history.singles.map((p) => p.rating)).toEqual([216, api.store.users.get(a.id)!.eloSingles]);
+    expect(history.singles.map((p) => p.rating)).toEqual([1019, api.store.users.get(a.id)!.eloSingles]);
     expect(history.singles.map((p) => p.outcome)).toEqual(["W", "L"]);
-    expect(history.singles[0]!.change).toBe(16);
-    expect(history.singles[1]!.change).toBe(api.store.users.get(a.id)!.eloSingles - 216);
+    expect(history.singles[0]!.change).toBe(19);
+    expect(history.singles[1]!.change).toBe(api.store.users.get(a.id)!.eloSingles - 1019);
     expect(history.doubles).toEqual([]);
   });
 
@@ -311,8 +311,9 @@ describe("rating history", () => {
     const res = await api.as(b).games({ id: game.id }).ratings.get();
     expect(res.status).toBe(200);
     expect(res.data).toEqual({
-      players: [{ playerId: a.id, before: 200, after: 216 }, { playerId: b.id, before: 200, after: 184 }],
-      team1WinChance: 0.5,
+      players: [{ playerId: a.id, before: 1000, after: 1019 }, { playerId: b.id, before: 1000, after: 981 }],
+      team1Expected: 0.5,
+      team1Performance: 0.792,
       upset: false,
     });
     expect((await api.as(coach).games({ id: game.id }).ratings.get()).status).toBe(200);
@@ -349,10 +350,112 @@ describe("club standings", () => {
       ["Bea", 3, 1],
     ]);
     const ana = table[0]!;
-    expect(ana).toMatchObject({ rating: api.store.users.get(a.id)!.eloSingles, previousRating: 184, games: 4, wins: 3, losses: 1, draws: 0, recentGames: 3 });
-    expect(table[1]).toMatchObject({ previousRating: 200, games: 1, recentGames: 1 });
+    expect(ana).toMatchObject({ rating: api.store.users.get(a.id)!.eloSingles, previousRating: 981, games: 4, wins: 3, losses: 1, draws: 0, recentGames: 3 });
+    expect(table[1]).toMatchObject({ previousRating: 1000, games: 1, recentGames: 1 });
     // Duarte never played: he isn't ranked. Same places as the roster's ratings give.
     expect(table.some((row) => row.player.id === d.id)).toBe(false);
+  });
+
+  it("stored ratings that disagree with the club's games are put right when the standings are read", async () => {
+    const api = testApi();
+    const { club, a, b, c } = club4(api);
+    await api.as(a).games.post(singles(club.id, a.id, b.id));
+    const right = api.store.users.get(b.id)!.eloSingles;
+    // What older rating rules left behind: a negative rating on a profile, and the old starting rating of 200 on
+    // someone who has never played.
+    api.store.users.set(b.id, { ...api.store.users.get(b.id)!, eloSingles: -33 });
+    api.store.users.set(c.id, { ...api.store.users.get(c.id)!, eloSingles: 200, eloDoubles: 200 });
+
+    const { singles: table, repaired } = (await api.as(c).games.club({ clubId: club.id }).standings.get()).data!;
+    // The answer says so: the app asks again for the ratings it had loaded before.
+    expect(repaired).toBe(true);
+    expect(table.find((row) => row.player.id === b.id)!.rating).toBe(right);
+    expect(api.store.users.get(b.id)!.eloSingles).toBe(right);
+    expect((await api.as(b).profiles({ userId: b.id }).get()).data!.eloSingles).toBe(right);
+    // Carlos never played: he stands at today's starting rating, like Bea in doubles.
+    expect(api.store.users.get(c.id)).toMatchObject({ eloSingles: 1000, eloDoubles: 1000 });
+    expect(api.store.users.get(b.id)!.eloDoubles).toBe(1000);
+  });
+
+  it("a repair that fails is not reported as done: the app isn't told to reload ratings that didn't change", async () => {
+    const api = testApi();
+    const { club, a, b } = club4(api);
+    await api.as(a).games.post(singles(club.id, a.id, b.id));
+    api.store.users.set(b.id, { ...api.store.users.get(b.id)!, eloSingles: -33 });
+    api.infra.users.setRatings = async () => {
+      throw new Error("db down");
+    };
+    const res = await api.as(a).games.club({ clubId: club.id }).standings.get();
+    // The ranking itself is a replay, so it is still right; only the stored copy is left for the next read.
+    expect(res.status).toBe(200);
+    expect(res.data!.repaired).toBe(false);
+    expect(res.data!.singles.find((row) => row.player.id === b.id)!.rating).toBe(981);
+  });
+
+  it("reading the standings writes nothing when the stored ratings already agree", async () => {
+    const api = testApi();
+    const { club, a, b, c } = club4(api);
+    await api.as(a).games.post(singles(club.id, a.id, b.id));
+    await api.as(a).games.post(singles(club.id, b.id, a.id, [{ team1Score: 21, team2Score: 19 }]));
+    // Each save wrote the two players it moved, and nothing else.
+    expect(api.store.ratingWrites).toEqual([a.id, b.id, a.id, b.id]);
+    await api.as(c).games.club({ clubId: club.id }).standings.get();
+    expect((await api.as(c).games.club({ clubId: club.id }).standings.get()).data!.repaired).toBe(false);
+    expect(api.store.ratingWrites).toHaveLength(4);
+  });
+
+  it("a replay that read the games just before another save still ends on the ratings of every game", async () => {
+    const api = testApi();
+    const { club, a, b, c } = club4(api);
+    await api.as(a).games.post(singles(club.id, a.id, b.id));
+    const stale = await api.infra.games.listAllByClub(club.id);
+    api.clock.advance(60_000);
+    await api.as(a).games.post(singles(club.id, b.id, a.id, [{ team1Score: 21, team2Score: 9 }]));
+    const right = [a, b].map((u) => api.store.users.get(u.id)!.eloSingles);
+    // An old rating is left on a profile, so the standings start a replay; that replay's read of the games is the
+    // one taken before the second save (the two ran at once, and this one writes last).
+    api.store.users.set(b.id, { ...api.store.users.get(b.id)!, eloSingles: -33 });
+    const read = api.infra.games.listAllByClub;
+    let reads = 0;
+    api.infra.games.listAllByClub = async (clubId) => (++reads === 2 ? stale : read(clubId));
+    await api.as(c).games.club({ clubId: club.id }).standings.get();
+    expect([a, b].map((u) => api.store.users.get(u.id)!.eloSingles)).toEqual(right);
+  });
+
+  it("someone who moved to another club is rated by that club: the old club's games no longer write their rating", async () => {
+    const api = testApi();
+    const { club, other, a, b, outsider } = club4(api);
+    await api.as(a).games.post(singles(club.id, a.id, b.id));
+    expect(api.store.users.get(b.id)!.eloSingles).toBe(981);
+    // Bea moves to the other club: there she has no games yet, so she stands at the starting rating.
+    api.store.users.set(b.id, { ...api.store.users.get(b.id)!, clubId: other.id });
+    await api.as(outsider).games.club({ clubId: other.id }).standings.get();
+    expect(api.store.users.get(b.id)!.eloSingles).toBe(1000);
+    // The roster agrees with the standings: no game here yet, so she is unranked here.
+    const roster = (await api.as(outsider).clubs({ id: other.id }).get()).data!.members;
+    expect(roster.find((m) => m.id === b.id)).toMatchObject({ eloSingles: 1000, singlesGames: 0 });
+    // A game edited in her old club replays it, and leaves her alone.
+    const [game] = (await api.as(a).games.mine.get()).data!;
+    expect((await api.as(a).games({ id: game!.id }).patch({ sets: [{ team1Score: 21, team2Score: 5 }] })).status).toBe(200);
+    expect(api.store.users.get(a.id)!.eloSingles).toBe(1026);
+    expect(api.store.users.get(b.id)!.eloSingles).toBe(1000);
+    // And her new club's standings have nothing to put right: no write.
+    const writes = api.store.ratingWrites.length;
+    await api.as(outsider).games.club({ clubId: other.id }).standings.get();
+    expect(api.store.ratingWrites).toHaveLength(writes);
+    // Her old club still shows the game in everyone else's ratings and history, without her in the ranking.
+    const { singles: table } = (await api.as(a).games.club({ clubId: club.id }).standings.get()).data!;
+    expect(table.map((row) => row.player.id)).toEqual([a.id]);
+  });
+
+  it("someone who left for no club keeps the rating their games gave them, also after an edit", async () => {
+    const api = testApi();
+    const { club, a, b } = club4(api);
+    await api.as(a).games.post(singles(club.id, a.id, b.id));
+    api.store.users.set(b.id, { ...api.store.users.get(b.id)!, clubId: null });
+    const [game] = (await api.as(a).games.mine.get()).data!;
+    await api.as(a).games({ id: game!.id }).patch({ sets: [{ team1Score: 21, team2Score: 5 }] });
+    expect(api.store.users.get(b.id)!.eloSingles).toBe(974);
   });
 
   it("a quiet month: nobody moved", async () => {
@@ -392,7 +495,7 @@ describe("a game that arrives late", () => {
     const history = (await api.as(a).games.ratings({ playerId: a.id }).get()).data!;
     expect(history.singles.map((p) => p.outcome)).toEqual(["L", "W"]);
     expect(api.store.users.get(a.id)!.eloSingles).toBe(history.singles.at(-1)!.rating);
-    expect(api.store.users.get(c.id)!.eloSingles).toBe(216);
+    expect(api.store.users.get(c.id)!.eloSingles).toBe(1019);
   });
 
   it("the same result, said to be played at the same time, is the same game however late it is entered", async () => {

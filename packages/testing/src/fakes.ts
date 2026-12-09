@@ -78,6 +78,8 @@ export class FakeStore {
   reviews = new Map<string, TrainingReview>();
   rally = new Map<string, RallySession>();
   sent: { channel: "link" | "email-code" | "sms"; to: string; secret: string }[] = [];
+  /** Every rating written with `setRatings`, in order: a test can tell a replay that stored something from one that didn't. */
+  ratingWrites: string[] = [];
   storageObjects = new Set<string>();
   deletedObjects: string[] = [];
   /** Bytes written with `ObjectStorage.put`, by key. */
@@ -184,11 +186,13 @@ export function fakeUsers(store: FakeStore): UserRepository {
       for (const u of store.users.values()) if (u.clubId === clubId) store.users.set(u.id, { ...u, clubId: null });
     },
     listAll: async () => all(),
+    listByClub: async (clubId) => all().filter((u) => u.clubId === clubId),
     setRoles: async (userId, roles) => {
       store.users.set(userId, { ...store.users.get(userId)!, roles: [...roles] });
     },
     setRatings: async (updates) => {
       for (const u of updates) {
+        store.ratingWrites.push(u.userId);
         const row = store.users.get(u.userId);
         if (row) store.users.set(u.userId, { ...row, eloSingles: u.eloSingles ?? row.eloSingles, eloDoubles: u.eloDoubles ?? row.eloDoubles });
       }
@@ -305,7 +309,7 @@ export function fakeClubs(store: FakeStore): ClubRepository {
         .filter((u) => u.clubId === id)
         .map((u) => {
           const full = store.withProfile(u);
-          const played = [...store.games.values()].filter((g) => g.team1PlayerIds.includes(u.id) || g.team2PlayerIds.includes(u.id));
+          const played = [...store.games.values()].filter((g) => g.clubId === id && (g.team1PlayerIds.includes(u.id) || g.team2PlayerIds.includes(u.id)));
           return {
             id: u.id,
             email: u.email,

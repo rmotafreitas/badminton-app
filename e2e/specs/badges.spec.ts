@@ -6,7 +6,7 @@ import { shot, signIn } from "../support/helpers";
 test("a first game earns badges: a toast at once, then on the profile", async ({ page }) => {
   await signIn(page, PEOPLE.bea.email);
   // No singles game yet: the rating is the provisional starting one.
-  await expect(page.getByText("Singles rating").locator("xpath=ancestor::*[@data-slot='card'][1]")).toContainText("200 (?)");
+  await expect(page.getByText("Singles rating").locator("xpath=ancestor::*[@data-slot='card'][1]")).toContainText("1000 (?)");
   await page.goto("/profile");
   const badges = page.locator("[data-slot='card']", { has: page.getByText("Badges", { exact: true }) });
   await expect(badges).toContainText("0 of 11 earned");

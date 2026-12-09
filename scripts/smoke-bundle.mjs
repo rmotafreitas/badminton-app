@@ -121,7 +121,7 @@ await step("a game is registered once, however often the save is sent; ratings m
   const mine = await call("GET", "/api/games/mine");
   assert.equal(mine.json.length, 1);
   const session = await call("GET", "/api/auth/session");
-  assert.equal(session.json.user.eloSingles, 216);
+  assert.equal(session.json.user.eloSingles, 1019);
   gameId = id;
 });
 

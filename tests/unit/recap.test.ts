@@ -70,9 +70,9 @@ describe("recap numbers", () => {
   });
 
   it("rating moves per discipline start where the period began", () => {
-    expect(r.rating.singles?.from).toBe(184); // after losing in October
-    expect(r.rating.doubles?.from).toBe(200);
-    expect(r.rating.doubles!.to).toBeGreaterThan(200);
+    expect(r.rating.singles?.from).toBe(981); // after losing in October
+    expect(r.rating.doubles?.from).toBe(1000);
+    expect(r.rating.doubles!.to).toBeGreaterThan(1000);
   });
 
   it("people: partners and rivals, most games first", () => {

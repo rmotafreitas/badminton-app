@@ -17,8 +17,8 @@ model User {
     phone        String?
     passwordHash String?
     roles        Role[]    @default([PLAYER])
-    eloSingles   Float     @default(200)
-    eloDoubles   Float     @default(200)
+    eloSingles   Float     @default(1000)
+    eloDoubles   Float     @default(1000)
     isActive     Boolean   @default(true)
     lastAccess   DateTime?
     clubId       String?   @db.ObjectId

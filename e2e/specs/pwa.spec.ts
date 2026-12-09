@@ -43,7 +43,10 @@ test("the app opens with no network at all, on any screen, with the last data an
 test("a game saved with no network waits on the phone, survives a restart and is sent when the network is back", async ({ page, context }) => {
   await signIn(page, PEOPLE.ana.email);
   await appInstalled(page);
-  await page.goto("/games");
+  // The form picks from the club's members: seeing them once puts them on this phone before the network goes.
+  await page.goto("/users");
+  await expect(page.getByRole("link", { name: new RegExp(PEOPLE.bruno.name) }).first()).toBeVisible();
+  await page.getByRole("navigation").last().getByRole("link", { name: "Games" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Games" })).toBeVisible();
 
   await context.setOffline(true);

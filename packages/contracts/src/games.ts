@@ -81,8 +81,10 @@ export type RatingHistory = z.infer<typeof RatingHistorySchema>;
 /** `GET /api/games/:id/ratings`: how the game moved each of its players. */
 export const GameRatingsSchema = z.object({
   players: z.array(z.object({ playerId: IdSchema, before: z.number(), after: z.number() })),
-  /** Team 1's chance of winning before the game, 0..1. */
-  team1WinChance: z.number(),
+  /** What the ratings expected of team 1 before the game, 0..1: above a half, team 1 was the favourite. */
+  team1Expected: z.number(),
+  /** What team 1 did on the same measure: half the result, half its share of the points. */
+  team1Performance: z.number(),
   /** The lower-rated side won by a real margin. */
   upset: z.boolean(),
 });
@@ -108,9 +110,15 @@ export type Standing = z.infer<typeof StandingSchema>;
 
 /**
  * `GET /api/games/club/:clubId/standings`: the club's ranking per discipline, best first, with each player's place
- * and rating `periodDays` ago. Only players with a game of that type are listed.
+ * and rating `periodDays` ago. Only players with a game of that type are listed. `repaired`: the ratings stored on
+ * profiles disagreed with the games and were rewritten by this request, so ratings fetched before it are out of date.
  */
-export const StandingsSchema = z.object({ periodDays: z.number().int(), singles: z.array(StandingSchema), doubles: z.array(StandingSchema) });
+export const StandingsSchema = z.object({
+  periodDays: z.number().int(),
+  repaired: z.boolean(),
+  singles: z.array(StandingSchema),
+  doubles: z.array(StandingSchema),
+});
 export type Standings = z.infer<typeof StandingsSchema>;
 
 export const BadgeIdSchema = z.enum(["regular", "winner", "streak", "giantKiller", "comeback", "clutch", "dominant", "allRounder", "social", "partnership", "peak"]);
@@ -121,6 +129,8 @@ export const BadgeSchema = z.object({
   level: z.number().int(),
   /** Tier thresholds, lowest first. */
   thresholds: z.array(z.number()),
+  /** Where the measure starts: 0, or the starting rating for the rating badge. Progress to the first tier counts from here. */
+  start: z.number(),
   /** Where the player stands now on the badge's measure. */
   value: z.number(),
   /** Each tier reached, with the game that reached it. */

@@ -15,7 +15,8 @@ describe("badges", () => {
   it("nothing earned without games; every badge is listed", () => {
     const badges = playerBadges([], "a");
     expect(badges.length).toBeGreaterThan(5);
-    expect(badges.every((b) => b.level === 0 && b.value === 0 && b.earned.length === 0)).toBe(true);
+    // Every measure is where it starts: zero, except the peak rating, which starts where every rating does.
+    expect(badges.every((b) => b.level === 0 && b.value === b.start && b.earned.length === 0)).toBe(true);
   });
 
   it("tiers record the game that reached them", () => {
@@ -44,7 +45,7 @@ describe("badges", () => {
   });
 
   it("giant killer uses the ratings before the game", () => {
-    // c climbs by beating d, then a (still 200) beats c.
+    // c climbs by beating d, then a (still at the starting rating) beats c.
     const games = [...[1, 2, 3, 4, 5].map(() => singles("c", "d")), singles("a", "c")];
     const gap = badge(games, "a", "giantKiller");
     expect(gap.value).toBeGreaterThanOrEqual(50);
@@ -62,7 +63,9 @@ describe("badges", () => {
 
   it("peak is the highest rating after a game, in either discipline", () => {
     const games = [1, 2, 3, 4].map(() => singles("a", "b"));
-    expect(badge(games, "a", "peak").value).toBeGreaterThan(250);
-    expect(badge(games, "b", "peak").value).toBe(200);
+    expect(badge(games, "a", "peak").value).toBeGreaterThan(1050);
+    expect(badge(games, "b", "peak").value).toBe(1000);
+    // Someone who hasn't played yet stands at the start too: the tile reads "1000 / 1050", not "0 / 1050".
+    expect(badge([], "a", "peak")).toMatchObject({ value: 1000, start: 1000, level: 0 });
   });
 });

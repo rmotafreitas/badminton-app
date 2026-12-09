@@ -364,12 +364,12 @@ describe("data: writes go through the rules", () => {
     const id = (game.data as any).id;
     const cookie = w.cookie(w.coach);
     const beaBefore = w.api.store.users.get(w.player.id)!.eloSingles;
-    expect(beaBefore).not.toBe(200);
+    expect(beaBefore).toBeGreaterThan(1000);
     // Bea out, Rui in: Bea goes back to the starting rating, Rui gets hers.
     const swapped = await write(w.api, cookie, "PATCH", `/api/data/games/${id}`, { team1PlayerIds: [w.coach.id] });
     expect(swapped.status).toBe(200);
     expect((await json(swapped)).row.values.team1PlayerIds).toEqual([w.coach.id]);
-    expect(w.api.store.users.get(w.player.id)!.eloSingles).toBe(200);
+    expect(w.api.store.users.get(w.player.id)!.eloSingles).toBe(1000);
     expect(w.api.store.users.get(w.coach.id)!.eloSingles).toBe(beaBefore);
     // Doubles needs two a side; unknown people are refused.
     expect((await write(w.api, cookie, "PATCH", `/api/data/games/${id}`, { type: "DOUBLES" })).status).toBe(422);
@@ -381,8 +381,8 @@ describe("data: writes go through the rules", () => {
     });
     expect(doubles.status).toBe(200);
     // Doubles now: the singles ratings are back to the start for everyone, the four have doubles ratings.
-    for (const u of [w.coach, w.player, w.clubAdmin]) expect(w.api.store.users.get(u.id)!.eloSingles).toBe(200);
-    for (const u of [w.coach, w.player, w.clubAdmin, fourth]) expect(w.api.store.users.get(u.id)!.eloDoubles).not.toBe(200);
+    for (const u of [w.coach, w.player, w.clubAdmin]) expect(w.api.store.users.get(u.id)!.eloSingles).toBe(1000);
+    for (const u of [w.coach, w.player, w.clubAdmin, fourth]) expect(w.api.store.users.get(u.id)!.eloDoubles).not.toBe(1000);
     expect((await write(w.api, cookie, "PATCH", `/api/data/games/${id}`, { team2PlayerIds: [w.clubAdmin.id, "64b000000000000000000000"] })).status).toBe(422);
     expect((await write(w.api, cookie, "PATCH", `/api/data/games/${id}`, { team2PlayerIds: [w.clubAdmin.id, ""] })).status).toBe(400);
   });

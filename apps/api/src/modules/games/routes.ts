@@ -84,7 +84,8 @@ export function gameRoutes(auth: Authentication, deps: ApiDeps) {
         const ratings = await deps.getGameRatings.execute({ actor, gameId: params.id });
         return {
           players: ratings.changes.map((c) => ({ playerId: c.playerId, before: c.before, after: c.after })),
-          team1WinChance: Math.round(ratings.team1WinChance * 1000) / 1000,
+          team1Expected: Math.round(ratings.team1Expected * 1000) / 1000,
+          team1Performance: Math.round(ratings.team1Performance * 1000) / 1000,
           upset: ratings.upset,
         };
       },

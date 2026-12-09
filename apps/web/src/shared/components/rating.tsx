@@ -2,7 +2,7 @@ import { useDictionary } from "@/shared/i18n";
 
 /**
  * A rating. `games`: how many games of that type the player has played. With none, the number is just the starting
- * rating, so it shows as provisional: "200 (?)". `undefined` = not known yet (loading, or an older cached copy without
+ * rating, so it shows as provisional: "1000 (?)". `undefined` = not known yet (loading, or an older cached copy without
  * the count), shown plain.
  */
 export function Rating({ value, games }: { value: number; games?: number }) {

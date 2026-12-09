@@ -114,7 +114,7 @@ function ClubCard({ clubId, viewerId }: { clubId: string; viewerId: string }) {
   // How each place moved this month; the list itself never waits for it.
   const moves = useQuery(standingsQuery(api, clubId));
   const moved = useMemo(() => new Map((moves.data?.[rankBy] ?? []).map((row) => [row.player.id, row])), [moves.data, rankBy]);
-  // Only players with a game of that type are ranked: a 200 nobody has played for says nothing.
+  // Only players with a game of that type are ranked: a starting rating nobody has played for says nothing.
   const top = useMemo(() => standings(club.data?.members ?? [], rankBy).filter((r) => r.rank !== null).slice(0, 5), [club.data, rankBy]);
   if (!club.data) return <Skeleton className="h-80 rounded-xl" />;
   return (

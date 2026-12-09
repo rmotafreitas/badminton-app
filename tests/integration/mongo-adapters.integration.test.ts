@@ -25,7 +25,7 @@ describe("PrismaUserRepository", () => {
   it("creates a user with its sign-in method and profile, and finds it every way", async () => {
     const users = new PrismaUserRepository(db);
     const created = await users.create({ email: "ana@test.pt", name: "Ana", provider: "email-code", providerId: "ana@test.pt" });
-    expect(created).toMatchObject({ email: "ana@test.pt", name: "Ana", roles: ["PLAYER"], eloSingles: 200, isActive: true });
+    expect(created).toMatchObject({ email: "ana@test.pt", name: "Ana", roles: ["PLAYER"], eloSingles: 1000, isActive: true });
     expect((await users.findByEmail("ana@test.pt"))?.id).toBe(created.id);
     expect((await users.findByAuthMethod("email-code", "ana@test.pt"))?.id).toBe(created.id);
     expect(await users.findById("not-an-id")).toBeNull();
@@ -52,7 +52,7 @@ describe("PrismaUserRepository", () => {
     ]);
     expect((await users.findByIds([a.id, b.id])).map((u) => [u.eloSingles, u.eloDoubles]).sort()).toEqual([
       [184, 190],
-      [216, 200],
+      [216, 1000],
     ]);
   });
 });
@@ -127,8 +127,12 @@ describe("clubs, games, players", () => {
     expect(await games.listShared(a!.id, b!.id)).toHaveLength(1);
     expect((await new PrismaClubRepository(db).countGames(club.id))).toBe(3);
     await users.setClub(a!.id, club.id);
+    expect((await users.listByClub(club.id)).map((u) => u.id)).toEqual([a!.id]);
     const d = await users.create({ name: "D", provider: "password", providerId: "g-D" });
     await games.create({ ...base, type: "DOUBLES", team1PlayerIds: [a!.id, b!.id], team2PlayerIds: [c!.id, d.id], playedAt: day(4) });
+    // A game A played in another club is not counted on this club's roster.
+    const elsewhere = await new PrismaClubRepository(db).create({ name: "G2", location: null });
+    await games.create({ ...base, clubId: elsewhere.id, team1PlayerIds: [a!.id], team2PlayerIds: [b!.id], playedAt: day(5) });
     const [member] = (await new PrismaClubRepository(db).findWithMembers(club.id))!.members;
     expect(member).toMatchObject({ id: a!.id, singlesGames: 2, doublesGames: 1 });
     const players = await new PrismaPlayerDirectory(db).findPlayers([a!.id, b!.id, "nope"]);
@@ -166,7 +170,7 @@ describe("profiles and training", () => {
     await profiles.update(user.id, { bio: "Lefty", birthday: new Date("1990-01-02") });
     await new PrismaImageSlotRepository(db).replace("profile", user.id, "photo", null, { value: "data:image/webp;base64,BBBB", version: "ph123456" });
     const player = await profiles.findPlayer(user.id);
-    expect(player).toMatchObject({ name: "Pat", bio: "Lefty", email: "p@test.pt", photoVersion: "ph123456", eloSingles: 200 });
+    expect(player).toMatchObject({ name: "Pat", bio: "Lefty", email: "p@test.pt", photoVersion: "ph123456", eloSingles: 1000 });
     expect(JSON.stringify(player)).not.toContain("BBBB");
   });
 

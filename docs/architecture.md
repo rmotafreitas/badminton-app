@@ -56,10 +56,31 @@ reaches another feature only through its `index.ts`, and `shared/` imports no fe
   `score_*`; the form's own checks are only for speed. "Within 15 minutes" is by when it was registered *or* by when
   it was played (`GameRepository.listNear`): two phones that kept the same game while offline send it hours later,
   and the second one is still recognised.
-- **Ratings** are a team Elo replayed per club, never stored per game: `GET /games/:id/ratings` and the rating
-  history replay to answer "what did this game change". A drawn game (1–1 in sets) counts as half a win each.
-  A game that arrives late (saved offline, sent after others were played) is not the club's newest: the club's
-  ratings are replayed instead of adding the game on top (`RegisterGame`).
+- **Ratings** (`packages/domain/src/games/rating.ts`) are a team Elo on result *and* points, replayed per club and
+  never stored per game: `GET /games/:id/ratings` and the rating history replay to answer "what did this game
+  change". The rules, all in `rateGame`:
+  - Everyone starts at 1000 (`DEFAULT_RATING`); singles and doubles are separate. A side plays at the average of
+    its players and is expected to do as well as the gap says (the usual Elo curve, scale 400).
+  - How a side did is half the result (win 1, draw ½, loss 0) and half its share of all the points played
+    (`performance`): 21–19 is 0.76, 21–5 is 0.90. Sets count together, whatever each was played to.
+  - Every player moves by `32 × (did − expected)`, doubled in their first 10 games of that type
+    (`NEW_PLAYER_GAMES`, counted by the replay), so a newcomer finds their level quickly.
+  - A side that lost can gain: an underdog who takes more points than expected off a much stronger side. A side
+    that won never loses rating; this is the one place where points are created, a few per mismatched game.
+  - No rating is below `MIN_RATING` (100), which is a guard: someone who always loses settles a few hundred points
+    under the people they lose to and stops falling, far from it.
+  Every save, edit and delete replays the club (`RatingService.replayClub`): one path, and what a game is worth
+  depends on the games before it. Reading a club's standings compares the replay with the stored ratings and stores
+  the replay when they differ (the rules changed, or a rating update failed after a save); the answer then carries
+  `repaired: true` and the app asks again for the stored ratings it had loaded (session, roster, profiles). After
+  changing the rules, bump `CACHE_SCHEMA_VERSION` so phones drop the numbers they saved.
+  Games entered for the same moment replay in the order of their ids, so two replays never disagree. A replay that
+  stored something reads again (up to `REPLAY_PASSES`), so of two replays running at once the one that writes last
+  has seen the newest game; anything beyond that is left for the next standings read.
+  A rating belongs to the club someone plays in: a replay writes the club's members and, of the others in its
+  games, only people in no club. Someone who moves to another club starts there at 1000, and their old club's
+  games stop writing their rating. (Their rating history and badges still replay every club they played in, so
+  for such a player the chart's last point can differ from the stored rating.)
 - **Standings** (`GET /games/club/:clubId/standings`, `clubStandings` in the domain): one replay of the club's games
   gives each member's place in singles and in doubles now and `STANDINGS_PERIOD_DAYS` (30) ago, so the list can show
   who moved. Only people still in the club are listed; someone unranked a month ago has `previousRank: null`.

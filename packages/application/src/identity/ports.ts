@@ -48,6 +48,7 @@ export interface UserRepository {
   /** Moves every member of a club to "no club" (before the club is deleted). */
   clearClub(clubId: string): Promise<void>;
   listAll(): Promise<User[]>;
+  listByClub(clubId: string): Promise<User[]>;
   setRoles(userId: string, roles: readonly Role[]): Promise<void>;
   /** Writes many players' ratings at once (after a game, or a replay). */
   setRatings(updates: readonly { userId: string; eloSingles?: number; eloDoubles?: number }[]): Promise<void>;

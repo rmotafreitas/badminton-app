@@ -5,7 +5,7 @@ import { shot, signIn } from "../support/helpers";
 
 const singlesRatingCell = (page: import("@playwright/test").Page) =>
   page.getByText("Singles rating").locator("xpath=ancestor::*[@data-slot='card'][1]").locator(".tabular").first();
-/** The number alone: with no singles game yet it reads "200 (?)". */
+/** The number alone: with no singles game yet it reads "1000 (?)". */
 const singlesRating = async (page: import("@playwright/test").Page) => Number.parseInt(await singlesRatingCell(page).innerText(), 10);
 
 test("register, review, edit and delete a game — ratings follow every step", async ({ page }) => {
@@ -44,7 +44,10 @@ test("register, review, edit and delete a game — ratings follow every step", a
   await expect(page.getByText("Winner", { exact: true })).toBeVisible();
   // Everyone's rating before and after, and who was the favourite.
   const ratings = page.locator("[data-slot='card']", { has: page.getByText("Rating change", { exact: true }) });
-  await expect(ratings.getByText("Chance of winning, before the game")).toBeVisible();
+  // What the ratings expected, what happened, and the rule in one line.
+  await expect(ratings.getByText("Expected, from the ratings")).toBeVisible();
+  await expect(ratings.getByText("How it went")).toBeVisible();
+  await expect(ratings.getByText(/Half is the result, half the points scored\./)).toBeVisible();
   await expect(ratings.getByRole("listitem").filter({ hasText: PEOPLE.ana.name })).toContainText(/\d+ → \d+.*\+\d+/s);
   await expect(ratings.getByRole("listitem").filter({ hasText: PEOPLE.bruno.name })).toContainText(/\d+ → \d+.*−\d+/s);
   await shot(page, "game-detail");

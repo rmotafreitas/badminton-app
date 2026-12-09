@@ -1,6 +1,5 @@
 import {
   type Actor,
-  applyGame,
   type Badge,
   BusinessRuleViolation,
   canChangeGame,
@@ -28,6 +27,7 @@ import {
   replayRatings,
   sameResult,
   scoreProblem,
+  startingRatings,
   type Standing,
   visibleClubGames,
 } from "@bb/domain";
@@ -53,41 +53,56 @@ export async function withPlayers(directory: PlayerDirectory, games: readonly Ga
 const withPlayersOne = async (directory: PlayerDirectory, game: Game): Promise<GameWithPlayers> =>
   (await withPlayers(directory, [game]))[0] as GameWithPlayers;
 
+/** A replay that stored something reads again, and stores again if games changed meanwhile; this many times at most. */
+const REPLAY_PASSES = 3;
+
 /**
- * Ratings: a new game moves its players incrementally; an edit or delete replays the whole club, because it changes
- * every rating computed after the game. Rating failures are logged and never fail the write the user made.
+ * Ratings are never added up game by game: every save, edit and delete replays the club's games in the order they
+ * were played and stores the result. One path, so the stored ratings can't drift from what the screens replay, and
+ * what a game is worth can depend on the games before it (a newcomer's first games count double). Rating failures
+ * are logged and never fail the write the user made; the standings put them right (see `GetClubStandings`).
  */
 export class RatingService {
   constructor(private readonly deps: { games: GameRepository; users: UserRepository; log: Logger }) {}
 
-  async applyNewGame(game: Game): Promise<void> {
+  /**
+   * A rating belongs to the club someone plays in. The replay writes the club's members (at the starting rating
+   * when they have no game here) and, of the other people in its games or in `touched` (the players of an edited
+   * or deleted game), only those in no club: someone who moved to another club is rated by that club's games, and
+   * writing them from here would have the two clubs overwrite each other.
+   *
+   * Two replays at once (two people saving, or a save while the standings put old ratings right) can finish in the
+   * wrong order, the later write missing the newest game. So a replay that stored something reads again, and
+   * stops once a read finds the stored ratings agreeing with the games. It gives up after `REPLAY_PASSES` (more
+   * replays at once than a club produces); the standings then put right what is left.
+   *
+   * Resolves to whether the replay ran to its end: false when it failed, and the stored ratings are as they were.
+   */
+  async replayClub(clubId: string, touched: readonly string[] = []): Promise<boolean> {
     try {
-      const ids = [...game.team1PlayerIds, ...game.team2PlayerIds];
-      const players = await this.deps.users.findByIds(ids);
-      const table = new Map<string, Ratings>(players.map((p) => [p.id, { singles: p.eloSingles, doubles: p.eloDoubles }]));
-      const changes = applyGame(table, game);
-      const field = game.type === "SINGLES" ? "eloSingles" : "eloDoubles";
-      await this.deps.users.setRatings(changes.map((c) => ({ userId: c.playerId, [field]: c.after })));
+      for (let pass = 0; pass < REPLAY_PASSES; pass++) if (!(await this.replayOnce(clubId, touched))) return true;
+      this.deps.log.warn("rating replay still storing after its last pass", { clubId });
+      return true;
     } catch (error) {
-      this.deps.log.error("rating update failed", { gameId: game.id, error: String(error) });
+      this.deps.log.error("rating replay failed", { clubId, error: String(error) });
+      return false;
     }
   }
 
-  /**
-   * `touched`: players of the edited/deleted game. Someone whose only game was deleted has no game left to replay,
-   * so they go back to the default rating explicitly.
-   */
-  async replayClub(clubId: string, touched: readonly string[] = []): Promise<void> {
-    try {
-      const games = await this.deps.games.listAllByClub(clubId);
-      const table = replayRatings(games);
-      for (const id of touched) if (!table.has(id)) table.set(id, { singles: DEFAULT_RATING, doubles: DEFAULT_RATING });
-      await this.deps.users.setRatings(
-        [...table].map(([userId, r]) => ({ userId, eloSingles: r.singles, eloDoubles: r.doubles })),
-      );
-    } catch (error) {
-      this.deps.log.error("rating replay failed", { clubId, error: String(error) });
-    }
+  /** One replay; whether it had anything to store. */
+  private async replayOnce(clubId: string, touched: readonly string[]): Promise<boolean> {
+    const [games, members] = await Promise.all([this.deps.games.listAllByClub(clubId), this.deps.users.listByClub(clubId)]);
+    const table = replayRatings(games);
+    const here = new Set(members.map((m) => m.id));
+    const others = [...new Set([...table.keys(), ...touched])].filter((id) => !here.has(id));
+    const clubless = (others.length ? await this.deps.users.findByIds(others) : []).filter((u) => u.clubId === null);
+    const updates = [...members, ...clubless].flatMap((user) => {
+      const r = table.get(user.id) ?? startingRatings();
+      // Only what changed is written: after most saves that is the players of one game.
+      return r.singles === user.eloSingles && r.doubles === user.eloDoubles ? [] : [{ userId: user.id, eloSingles: r.singles, eloDoubles: r.doubles }];
+    });
+    if (updates.length) await this.deps.users.setRatings(updates);
+    return updates.length > 0;
   }
 }
 
@@ -157,11 +172,7 @@ export class RegisterGame {
       if (!raced) throw error;
       return this.alreadySaved(actor, raced);
     }
-    // Ratings follow the order games were played in. A game entered late (saved offline, or "earlier today") lands
-    // before games already rated, so every rating after it is worked out again.
-    const [newest] = await this.deps.games.listByClub(input.clubId, 1);
-    if (newest && newest.id !== game.id && newest.playedAt > game.playedAt) await this.deps.ratings.replayClub(input.clubId);
-    else await this.deps.ratings.applyNewGame(game);
+    await this.deps.ratings.replayClub(input.clubId);
     return withPlayersOne(this.deps.players, game);
   }
 
@@ -298,6 +309,8 @@ export const STANDINGS_PERIOD_DAYS = 30;
 
 export interface ClubStandings {
   readonly periodDays: number;
+  /** The stored ratings disagreed with the games and this read rewrote them: ratings loaded before it are old. */
+  readonly repaired: boolean;
   readonly singles: readonly (Standing & { readonly player: GamePlayer })[];
   readonly doubles: readonly (Standing & { readonly player: GamePlayer })[];
 }
@@ -307,18 +320,24 @@ export interface ClubStandings {
  * system admins), like the roster whose ratings it orders; anyone else learns nothing about the club.
  */
 export class GetClubStandings {
-  constructor(private readonly deps: Pick<Deps, "games" | "users" | "players" | "clock">) {}
+  constructor(private readonly deps: Pick<Deps, "games" | "users" | "players" | "clock" | "ratings">) {}
   async execute({ actor, clubId }: { actor: Actor; clubId: string }): Promise<ClubStandings> {
     if (!isObjectId(clubId) || !canViewClub(actor, clubId)) throw new NotFound("Club not found.", "club_not_found");
     const games = await this.deps.games.listAllByClub(clubId);
-    const ids = [...new Set(games.flatMap((g) => [...g.team1PlayerIds, ...g.team2PlayerIds]))];
     // People who have since left the club keep their games but hold no place in its ranking.
-    const members = new Set((ids.length ? await this.deps.users.findByIds(ids) : []).filter((u) => u.clubId === clubId).map((u) => u.id));
+    const stored = await this.deps.users.listByClub(clubId);
+    const members = new Set(stored.map((u) => u.id));
     const since = new Date(this.deps.clock.now().getTime() - STANDINGS_PERIOD_DAYS * 24 * 60 * 60_000);
     const standings = clubStandings(games, members, since);
+    // The standings are a replay of the club's games, the ratings on profiles are stored. When they disagree (the
+    // rating rules changed, or a rating update failed after a save) the stored ones are brought up to date here,
+    // where the difference is seen. Someone with no game of a type stands at the starting rating.
+    const replayed = { singles: new Map(standings.singles.map((row) => [row.playerId, row.rating])), doubles: new Map(standings.doubles.map((row) => [row.playerId, row.rating])) };
+    const outdated = stored.some((u) => (replayed.singles.get(u.id) ?? DEFAULT_RATING) !== u.eloSingles || (replayed.doubles.get(u.id) ?? DEFAULT_RATING) !== u.eloDoubles);
+    const repaired = outdated && (await this.deps.ratings.replayClub(clubId));
     const players = new Map((members.size ? await this.deps.players.findPlayers([...members]) : []).map((p) => [p.id, p]));
     const withPlayer = (rows: readonly Standing[]) => rows.map((row) => ({ ...row, player: players.get(row.playerId) ?? { id: row.playerId, name: null, email: null, photoVersion: null } }));
-    return { periodDays: STANDINGS_PERIOD_DAYS, singles: withPlayer(standings.singles), doubles: withPlayer(standings.doubles) };
+    return { periodDays: STANDINGS_PERIOD_DAYS, repaired, singles: withPlayer(standings.singles), doubles: withPlayer(standings.doubles) };
   }
 }
 

@@ -105,6 +105,12 @@ export class PrismaUserRepository implements UserRepository {
     return rows.map(toUser);
   }
 
+  async listByClub(clubId: string): Promise<User[]> {
+    if (!isObjectId(clubId)) return [];
+    const rows = await this.db.user.findMany({ where: { clubId }, ...userWithProfile });
+    return rows.map(toUser);
+  }
+
   async setRoles(userId: string, roles: readonly Role[]): Promise<void> {
     await this.db.user.update({ where: { id: userId }, data: { roles: [...roles] } });
   }

@@ -72,10 +72,10 @@ describe("API over real MongoDB", () => {
       body: JSON.stringify({ clubId: club.id, type: "SINGLES", team1PlayerIds: [me.id], team2PlayerIds: [rival.id], team1Points: 21, team2Points: 12 }),
     });
     expect(game.status).toBe(200);
-    expect((await db.user.findUniqueOrThrow({ where: { id: me.id } })).eloSingles).toBe(216);
+    expect((await db.user.findUniqueOrThrow({ where: { id: me.id } })).eloSingles).toBe(1020);
 
     const session = (await (await call("/api/auth/session", { cookie })).json()) as { user: { eloSingles: number; name: string } };
-    expect(session.user).toMatchObject({ eloSingles: 216, name: "Me" });
+    expect(session.user).toMatchObject({ eloSingles: 1020, name: "Me" });
 
     expect((await call("/api/auth/sign-out", { method: "POST", cookie })).status).toBe(204);
     expect(await db.authSession.count({ where: { userId: me.id } })).toBe(0);

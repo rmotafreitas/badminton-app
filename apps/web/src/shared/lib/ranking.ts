@@ -14,7 +14,7 @@ const playedIn = (m: Rated, by: Discipline) => (by === "singles" ? m.singlesGame
 const ratingIn = (m: Rated, by: Discipline) => (by === "singles" ? m.eloSingles : m.eloDoubles);
 const other = (by: Discipline): Discipline => (by === "singles" ? "doubles" : "singles");
 
-/** Ranked in a discipline only after a game of that type: a starting 200 nobody played for says nothing. */
+/** Ranked in a discipline only after a game of that type: a starting rating nobody played for says nothing. */
 export const isRankedIn = (m: Rated, by: Discipline): boolean => playedIn(m, by) !== 0;
 
 /**

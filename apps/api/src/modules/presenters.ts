@@ -68,6 +68,7 @@ export const presentBadge = (b: BadgeEntity): Badge => ({
   id: b.id,
   level: b.level,
   thresholds: [...b.thresholds],
+  start: b.start,
   value: b.value,
   earned: b.earned.map((t) => ({ level: t.level, gameId: t.gameId, playedAt: iso(t.playedAt) })),
 });
@@ -124,7 +125,7 @@ export const presentRecap = ({ recap: r, player, club, people }: RecapView): Rec
 export const presentStandings = (s: ClubStandings): Standings => {
   const rows = (list: ClubStandings["singles"]) =>
     list.map(({ playerId: _playerId, player, ...row }) => ({ ...row, player: { id: player.id, name: player.name, photoUrl: profileImageUrl(player.id, "photo", player.photoVersion) } }));
-  return { periodDays: s.periodDays, singles: rows(s.singles), doubles: rows(s.doubles) };
+  return { periodDays: s.periodDays, repaired: s.repaired, singles: rows(s.singles), doubles: rows(s.doubles) };
 };
 
 export const presentGame = (g: GameWithPlayers): Game => {

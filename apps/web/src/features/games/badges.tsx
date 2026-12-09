@@ -36,8 +36,8 @@ function BadgeTile({ badge }: { badge: Badge }) {
   const next = badge.thresholds[badge.level];
   const goal = badge.thresholds[complete ? badge.level - 1 : badge.level] ?? 0;
   const previous = badge.level > 0 ? (badge.thresholds[badge.level - 1] ?? 0) : 0;
-  // Progress within the current tier; the "peak" badge starts at a rating, so it's measured from the last threshold.
-  const from = badge.id === "peak" && badge.level === 0 ? 200 : previous;
+  // Progress within the current tier; the first tier counts from where the measure starts (a rating doesn't start at 0).
+  const from = badge.level === 0 ? badge.start : previous;
   const percent = next === undefined ? 100 : Math.max(0, Math.min(100, ((badge.value - from) / (next - from)) * 100));
   const last = badge.earned.at(-1);
   const tier = tierName(dict.tiers, badge.level);
