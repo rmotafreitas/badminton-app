@@ -152,4 +152,36 @@ describe("outbox", () => {
     expect(await w.outbox.pending(USER)).toEqual([]);
     expect(heard).toHaveBeenCalledTimes(4);
   });
+  it("a handler that fails while telling the person doesn't stop the queue", async () => {
+    const store = createMemoryOutboxStore();
+    const order: unknown[] = [];
+    let tick = 0;
+    const outbox = new Outbox(
+      store,
+      {
+        "game.register": {
+          send: async (input) => {
+            order.push(input);
+            if (input === "refused") throw new ApiError(422, "invalid", "no");
+            return input;
+          },
+          onSent: () => {
+            throw new Error("toast failed");
+          },
+          onDropped: () => {
+            throw new Error("toast failed");
+          },
+        },
+      },
+      {},
+      () => new Date(Date.UTC(2026, 0, 1, 0, 0, tick++)),
+      () => true,
+    );
+    await outbox.enqueue(USER, "game.register", "first", "a");
+    await outbox.enqueue(USER, "game.register", "refused", "b");
+    await outbox.enqueue(USER, "game.register", "third", "c");
+    expect(await outbox.flush(USER)).toEqual({ sent: 2, dropped: 1, kept: 0, needsSignIn: false });
+    expect(order).toEqual(["first", "refused", "third"]);
+    expect(await outbox.pending(USER)).toEqual([]);
+  });
 });

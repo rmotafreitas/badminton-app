@@ -4,14 +4,14 @@ import { CloudArrowUpIcon, TrashIcon } from "@phosphor-icons/react";
 import { useState } from "react";
 import { useAppContext } from "@/app/context";
 import { clubQuery } from "@/features/clubs";
-import { usePendingWrites } from "@/features/offline";
+import { type OutboxEntry, usePendingWrites } from "@/features/offline";
 import { useOnline } from "@/shared/hooks/use-online";
 import { useDictionary, useLanguage } from "@/shared/i18n";
 import { fmt } from "@/shared/i18n/ui";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/shared/ui/alert-dialog";
 import { Button } from "@/shared/ui/button";
 import { Card, CardContent } from "@/shared/ui/card";
-import { GAME_REGISTER } from "./outbox";
+import { GAME_REGISTER, saveAsAnotherGame } from "./outbox";
 
 const setsOf = (body: RegisterGameBody) => ("sets" in body ? body.sets : [{ team1Score: body.team1Points, team2Score: body.team2Points }]);
 
@@ -29,6 +29,8 @@ export function PendingGames({ user, className }: { user: SessionUser; className
   const club = useQuery({ ...clubQuery(api, user.clubId ?? ""), enabled: pending.length > 0 && !!user.clubId });
   const [discarding, setDiscarding] = useState<string | null>(null);
   if (pending.length === 0) return null;
+  // A game the server called a duplicate waits for the person, not for the network.
+  const sendable = pending.some((entry) => !entry.held);
 
   const names = new Map((club.data?.members ?? []).map((m) => [m.id, m.name || m.email || dict.common.unknownPlayer]));
   const team = (ids: readonly string[]) => ids.map((id) => names.get(id) ?? dict.common.unknownPlayer).join(" & ");
@@ -42,9 +44,9 @@ export function PendingGames({ user, className }: { user: SessionUser; className
           </span>
           <div className="min-w-0 flex-1">
             <p className="text-sm font-semibold">{t.pendingTitle}</p>
-            <p className="text-xs text-muted-foreground">{online ? t.pendingOnline : t.pendingOffline}</p>
+            {sendable && <p className="text-xs text-muted-foreground">{online ? t.pendingOnline : t.pendingOffline}</p>}
           </div>
-          {online && (
+          {online && sendable && (
             <Button size="sm" variant="outline" className="h-9" onClick={() => void outbox.flush(user.id)}>
               {t.pendingSend}
             </Button>
@@ -54,7 +56,7 @@ export function PendingGames({ user, className }: { user: SessionUser; className
           {pending.map((entry) => {
             const body = entry.input as RegisterGameBody;
             return (
-              <li key={entry.id} className="flex items-center gap-3 px-3 py-2.5">
+              <li key={entry.id} className="flex flex-wrap items-center gap-x-3 gap-y-2 px-3 py-2.5">
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-sm font-medium">
                     {team(body.team1PlayerIds)} <span className="text-muted-foreground">vs</span> {team(body.team2PlayerIds)}
@@ -70,6 +72,14 @@ export function PendingGames({ user, className }: { user: SessionUser; className
                 <Button size="icon" variant="ghost" className="tap-target size-10 shrink-0 text-muted-foreground" aria-label={t.pendingDiscard} onClick={() => setDiscarding(entry.id)}>
                   <TrashIcon className="size-4" />
                 </Button>
+                {entry.held && (
+                  <div className="basis-full space-y-2">
+                    <p className="text-xs font-medium text-amber-700 dark:text-amber-300">{t.pendingHeld}</p>
+                    <Button variant="outline" className="h-11 w-full" onClick={() => saveAsAnotherGame(outbox, entry)}>
+                      {t.duplicateAnyway}
+                    </Button>
+                  </div>
+                )}
               </li>
             );
           })}
@@ -79,7 +89,9 @@ export function PendingGames({ user, className }: { user: SessionUser; className
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>{t.pendingDiscardTitle}</AlertDialogTitle>
-            <AlertDialogDescription>{t.pendingDiscardBody}</AlertDialogDescription>
+            <AlertDialogDescription>
+              {discardBody(pending.find((entry) => entry.id === discarding), t)}
+            </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>{dict.common.cancel}</AlertDialogCancel>
@@ -96,6 +108,12 @@ export function PendingGames({ user, className }: { user: SessionUser; className
       </AlertDialog>
     </Card>
   );
+}
+
+/** What throwing a waiting game away means depends on how far it got. */
+function discardBody(entry: OutboxEntry | undefined, t: { pendingDiscardBody: string; pendingDiscardHeldBody: string; pendingDiscardMaybeSentBody: string }): string {
+  if (entry?.held) return t.pendingDiscardHeldBody;
+  return entry && entry.attempts > 0 ? t.pendingDiscardMaybeSentBody : t.pendingDiscardBody;
 }
 
 /** "2 games waiting to be sent." */

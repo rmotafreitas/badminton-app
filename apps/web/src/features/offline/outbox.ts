@@ -11,7 +11,13 @@ export interface OutboxEntry {
   readonly kind: string;
   readonly input: unknown;
   readonly createdAt: string;
+  /** How many times the server was asked to take it without it leaving the queue: above 0, it may have arrived. */
   readonly attempts: number;
+  /**
+   * The server refused it with a question only the person can answer (see `OutboxHandler.holds`). It stays in the
+   * queue, unsent, until they answer: queue it again (changed) or discard it.
+   */
+  readonly held?: boolean;
 }
 
 /** Durable storage for the outbox (IndexedDB in the browser, memory in tests). */
@@ -29,6 +35,12 @@ export interface OutboxHandler {
   onSent?(entry: OutboxEntry, result: unknown): void;
   /** The server refused it for good (a 4xx other than 401/429): it is gone from the queue; tell the person. */
   onDropped?(entry: OutboxEntry, error: unknown): void;
+  /**
+   * A refusal that is a question for the person ("is it the same game?"): the entry is not dropped but held, so the
+   * question outlives a toast nobody saw. `onHeld` tells them; `outbox` is there to act on their answer.
+   */
+  holds?(error: unknown): boolean;
+  onHeld?(entry: OutboxEntry, error: unknown, outbox: Outbox): void;
 }
 
 export interface FlushResult {
@@ -78,7 +90,8 @@ export function createMemoryOutboxStore(): OutboxStore {
  * - no connection, a 5xx, a 429 or a 401 stops the flush and keeps the entry; it is retried when the connection
  *   returns, when the app comes back to the foreground, at start-up, after signing in, and on its own after 5 s,
  *   30 s and then every 2 minutes while online. After a 401 it waits for the person to sign in again;
- * - any other refusal drops the entry and reports it (`onDropped`);
+ * - any other refusal drops the entry and reports it (`onDropped`), unless its handler holds it for the person to
+ *   answer (`holds`): a held entry stays, is never sent as it is, and leaves when it is queued again or discarded;
  * - flushes never overlap: not in this tab (they run one after another) and not across tabs (Web Locks);
  * - signing out clears the outbox; signing in as someone else drops the previous person's entries.
  */
@@ -96,10 +109,13 @@ export class Outbox {
     private readonly isOnline: () => boolean = () => globalThis.navigator?.onLine ?? true,
   ) {}
 
-  /** Queues a write under `id`. Queueing the same id again replaces the entry (the form was changed and saved again). */
-  async enqueue(userId: string, kind: string, input: unknown, id: string): Promise<OutboxEntry> {
+  /**
+   * Queues a write under `id`. Queueing the same id again replaces the entry (the form was changed and saved again).
+   * `attempted`: a request for it was already sent and got no answer, so the server may have it.
+   */
+  async enqueue(userId: string, kind: string, input: unknown, id: string, { attempted = false }: { attempted?: boolean } = {}): Promise<OutboxEntry> {
     if (!this.handlers[kind]) throw new Error(`No outbox handler for "${kind}"`);
-    const entry: OutboxEntry = { id, userId, kind, input, createdAt: this.now().toISOString(), attempts: 0 };
+    const entry: OutboxEntry = { id, userId, kind, input, createdAt: this.now().toISOString(), attempts: attempted ? 1 : 0 };
     await this.store.put(entry);
     this.emit();
     return entry;
@@ -175,7 +191,7 @@ export class Outbox {
   private async run(userId: string): Promise<FlushResult> {
     let sent = 0;
     let dropped = 0;
-    const queue = await this.pending(userId);
+    const queue = (await this.pending(userId)).filter((entry) => !entry.held);
     // One at a time, on purpose: writes reach the server in the order they were made.
     for (const [index, entry] of queue.entries()) {
       const handler = this.handlers[entry.kind];
@@ -184,18 +200,33 @@ export class Outbox {
         const result = await handler.send(entry.input);
         await this.store.remove(entry.id);
         sent++;
-        handler.onSent?.(entry, result);
+        tell(() => handler.onSent?.(entry, result));
       } catch (error) {
         if (handler && isWorthKeeping(error)) {
           await this.store.put({ ...entry, attempts: entry.attempts + 1 });
           return { sent, dropped, kept: queue.length - index, needsSignIn: isApiError(error, 401) };
         }
-        await this.store.remove(entry.id);
-        dropped++;
-        handler?.onDropped?.(entry, error);
+        if (handler?.holds?.(error)) {
+          const held = { ...entry, held: true };
+          await this.store.put(held);
+          tell(() => handler.onHeld?.(held, error, this));
+        } else {
+          await this.store.remove(entry.id);
+          dropped++;
+          tell(() => handler?.onDropped?.(entry, error));
+        }
       }
       this.emit();
     }
     return { sent, dropped, kept: 0, needsSignIn: false };
+  }
+}
+
+/** A handler's own failure (a toast that could not be raised) is never the queue's: the flush goes on. */
+function tell(notify: () => void) {
+  try {
+    notify();
+  } catch {
+    // Nothing to do about it here.
   }
 }

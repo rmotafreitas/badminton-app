@@ -41,6 +41,11 @@ const CLUB_LIST_LIMIT = 200;
  * or says it was played within this long of it (a game saved offline arrives late, with its own time).
  */
 const DUPLICATE_WINDOW_MS = 15 * 60_000;
+/**
+ * A game stored this recently may still have its ratings being moved by the request that stored it, or have lost
+ * that request before it finished. Longer than the phone's retry ladder (5 s, 30 s, 2 min), so a retry lands inside.
+ */
+const STILL_RATING_MS = 5 * 60_000;
 
 /** Attaches players' display data to many games with one directory lookup. */
 export async function withPlayers(directory: PlayerDirectory, games: readonly Game[]): Promise<GameWithPlayers[]> {
@@ -153,6 +158,9 @@ export class RegisterGame {
         playedFrom: new Date(played - DUPLICATE_WINDOW_MS),
         playedTo: new Date(played + DUPLICATE_WINDOW_MS),
       });
+      // This very save's other copy stored the game between the look-up above and this one: not a twin.
+      const own = input.id ? recent.find((game) => game.id === input.id) : undefined;
+      if (own) return this.alreadySaved(actor, own);
       const twin = recent.find((game) => sameResult(game, lineup));
       if (twin) throw new Conflict("This result was registered a moment ago.", "duplicate_game", { gameId: twin.id });
     }
@@ -177,8 +185,12 @@ export class RegisterGame {
   }
 
   /** Only the person who saved a game gets it back for its id; anyone else sending that id made a mistake. */
-  private alreadySaved(actor: Actor, game: Game): Promise<GameWithPlayers> {
+  private async alreadySaved(actor: Actor, game: Game): Promise<GameWithPlayers> {
     if (game.registeredById !== actor.userId) throw new Conflict("This game id is already in use.", "game_id_taken");
+    // The copy that stored it may still be moving the ratings (a phone that stopped waiting sends the game again
+    // while the first request is still running). The answer means "saved, ratings in place", so make it true. An
+    // older game's ratings are long in place: its repeated save stays a read.
+    if (this.deps.clock.now().getTime() - game.createdAt.getTime() <= STILL_RATING_MS) await this.deps.ratings.replayClub(game.clubId);
     return withPlayersOne(this.deps.players, game);
   }
 }

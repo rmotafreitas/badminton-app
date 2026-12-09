@@ -1,7 +1,8 @@
-import type { Game, Profile, SessionUser } from "@bb/contracts";
+import type { ClubMember, Game, Profile, SessionUser } from "@bb/contracts";
 import { useQuery } from "@tanstack/react-query";
 import { CalendarDotsIcon, ChartBarIcon, ChartLineUpIcon, EnvelopeSimpleIcon, type Icon, ListChecksIcon, PencilSimpleIcon, PercentIcon, PhoneIcon, RacquetIcon, SwordIcon, TrophyIcon, UserIcon, UsersIcon, UsersThreeIcon } from "@phosphor-icons/react";
 import { lazy, type ReactNode, Suspense, useMemo, useState } from "react";
+import { isApiError } from "@/app/api";
 import { useAppContext } from "@/app/context";
 import {
   BadgesCard,
@@ -23,6 +24,7 @@ import { ProfileRallyCard } from "@/features/rally";
 import { RecapsList } from "@/features/recap";
 import { TitleIcon } from "@/shared/components/icons";
 import { Page } from "@/shared/components/page-header";
+import { NotFoundFallback, PendingFallback } from "@/shared/fallbacks";
 import { PlayerAvatar } from "@/shared/components/player-avatar";
 import { Rating } from "@/shared/components/rating";
 import { useDictionary, useLanguage } from "@/shared/i18n";
@@ -75,6 +77,25 @@ const fromSession = (user: SessionUser): Profile => ({
   bannerUrl: null,
   eloSingles: user.eloSingles,
   eloDoubles: user.eloDoubles,
+  memberSince: "",
+  updatedAt: "",
+});
+
+/** A clubmate as far as the club roster knows them. Contact details and the rest arrive with the profile. */
+const fromRoster = (member: ClubMember, clubId: string | null): Profile => ({
+  userId: member.id,
+  name: member.name ?? "",
+  email: null,
+  phone: null,
+  roles: member.roles,
+  clubId,
+  birthday: null,
+  sex: null,
+  bio: null,
+  photoUrl: member.photoUrl,
+  bannerUrl: null,
+  eloSingles: member.eloSingles,
+  eloDoubles: member.eloDoubles,
   memberSince: "",
   updatedAt: "",
 });
@@ -205,11 +226,20 @@ function SharedCard({
   );
 }
 
-export function ProfilePage({ userId, viewer }: { userId: string; viewer: SessionUser }) {
+export function ProfilePage({
+  userId,
+  viewer,
+  clubmate,
+}: {
+  userId: string;
+  viewer: SessionUser;
+  /** The person's entry in the viewer's club roster, when they are in it: the page opens with it. */
+  clubmate?: ClubMember;
+}) {
   const dict = useDictionary().ui;
   const { api } = useAppContext();
   const isMe = userId === viewer.id;
-  const profile = useQuery({ ...profileQuery(api, userId), placeholderData: isMe ? fromSession(viewer) : undefined });
+  const profile = useQuery(profileQuery(api, userId));
   // Own games and someone else's are different caches (and the own list is persisted).
   const mine = useQuery({ ...myGamesQuery(api), enabled: isMe });
   const theirs = useQuery({ ...playerGamesQuery(api, userId), enabled: !isMe });
@@ -227,13 +257,22 @@ export function ProfilePage({ userId, viewer }: { userId: string; viewer: Sessio
   const myChanges = useRatingChanges(viewer.id, !isMe);
   const [editing, setEditing] = useState(false);
 
-  if (!profile.data) return null;
-  const p = profile.data;
+  // Until the profile arrives (the server may be waking up, or out of reach) the page shows what this phone already
+  // knows about the person. It stays on that if the profile can't be loaded: a blank page would help nobody.
+  const standIn = isMe ? fromSession(viewer) : clubmate ? fromRoster(clubmate, viewer.clubId) : undefined;
+  const isStandIn = !profile.data;
+  // The roster was out of date: the person is gone.
+  if (isStandIn && isApiError(profile.error, 404)) return <NotFoundFallback />;
+  const p = profile.data ?? standIn;
+  if (!p) {
+    if (profile.error) throw profile.error;
+    return <PendingFallback />;
+  }
 
   return (
     <Page>
       {/* Editing waits for the real profile: the form must start from what is stored, not from the stand-in. */}
-      <Header profile={p} isMe={isMe} onEdit={profile.isPlaceholderData ? undefined : () => setEditing(true)} />
+      <Header profile={p} isMe={isMe} onEdit={isStandIn ? undefined : () => setEditing(true)} />
 
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
         {/* The rating history has every game that moved the rating, also ones the viewer can't see. */}
@@ -326,7 +365,14 @@ export function ProfilePage({ userId, viewer }: { userId: string; viewer: Sessio
         <TabsContent value="games">
           <Card className="py-2">
             <CardContent className="divide-y px-2">
-              {games.data?.length ? (
+              {/* "No games" is an answer; until there is one (the server may be waking up), the list is still loading. */}
+              {!games.data ? (
+                <div className="space-y-2 p-2">
+                  {Array.from({ length: 3 }, (_, i) => (
+                    <Skeleton key={i} className="h-16" />
+                  ))}
+                </div>
+              ) : games.data.length ? (
                 games.data.slice(0, 50).map((g) => <GameRow key={g.id} game={g} viewerId={userId} changes={changes} />)
               ) : (
                 <p className="p-6 text-center text-sm text-muted-foreground">{dict.games.noGames}</p>
@@ -340,7 +386,9 @@ export function ProfilePage({ userId, viewer }: { userId: string; viewer: Sessio
 
         {!isMe && (
           <TabsContent value="h2h" className="space-y-4">
-            {h2h && h2h.against.games.length + h2h.together.games.length > 0 ? (
+            {!h2h ? (
+              <Skeleton className="h-64 rounded-xl" />
+            ) : h2h.against.games.length + h2h.together.games.length > 0 ? (
               <>
                 <SharedCard
                   title={dict.profile.against}
@@ -394,7 +442,7 @@ export function ProfilePage({ userId, viewer }: { userId: string; viewer: Sessio
         </TabsContent>
       </Tabs>
 
-      {isMe && !profile.isPlaceholderData && <EditProfileDialog key={p.updatedAt} profile={p} open={editing} onOpenChange={setEditing} />}
+      {isMe && !isStandIn && <EditProfileDialog key={p.updatedAt} profile={p} open={editing} onOpenChange={setEditing} />}
     </Page>
   );
 }

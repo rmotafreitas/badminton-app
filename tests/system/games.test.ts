@@ -147,6 +147,69 @@ describe("saving a game twice", () => {
     expect(api.store.users.get(a.id)!.eloSingles).toBe(1019);
   });
 
+  it("a copy that missed the stored game at first isn't told its own game is a duplicate", async () => {
+    const api = testApi();
+    const { club, a, b } = club4(api);
+    const first = await api.as(a).games.post({ ...singles(club.id, a.id, b.id), id });
+    // The second copy looked the id up a moment before the first one stored the game.
+    const findById = api.infra.games.findById;
+    let missed = false;
+    api.infra.games.findById = async (gameId) => {
+      if (missed) return findById(gameId);
+      missed = true;
+      return null;
+    };
+    const again = await api.as(a).games.post({ ...singles(club.id, a.id, b.id), id });
+    expect(again.status).toBe(200);
+    expect(again.data).toEqual(first.data!);
+    expect(api.store.games.size).toBe(1);
+    expect(api.store.users.get(a.id)!.eloSingles).toBe(1019);
+  });
+
+  it("the copy that finds the game stored answers with the ratings in place, even if the first copy hasn't moved them yet", async () => {
+    const api = testApi();
+    const { club, a, b } = club4(api);
+    // The first copy has stored the game and is still working on the ratings.
+    await api.infra.games.create({ ...singles(club.id, a.id, b.id), id, registeredById: a.id, playedAt: api.clock.now() });
+    expect(api.store.users.get(a.id)!.eloSingles).toBe(1000);
+    const again = await api.as(a).games.post({ ...singles(club.id, a.id, b.id), id });
+    expect(again.status).toBe(200);
+    expect(api.store.users.get(a.id)!.eloSingles).toBe(1019);
+    expect(api.store.users.get(b.id)!.eloSingles).toBe(981);
+  });
+
+  it("a save repeated long after (an outbox retry whose answer was lost) is only a read", async () => {
+    const api = testApi();
+    const { club, a, b } = club4(api);
+    await api.infra.games.create({ ...singles(club.id, a.id, b.id), id, registeredById: a.id, playedAt: api.clock.now() });
+    api.clock.advance(10 * 60_000);
+    const again = await api.as(a).games.post({ ...singles(club.id, a.id, b.id), id });
+    expect(again.status).toBe(200);
+    // Nothing was replayed (in real life the ratings were moved when the game was stored).
+    expect(api.store.users.get(a.id)!.eloSingles).toBe(1000);
+  });
+
+  it("a copy of a save isn't mistaken for someone else's same result entered just before", async () => {
+    const api = testApi();
+    const { club, a, b } = club4(api);
+    // Bea entered the result first; Ana confirmed hers as a second game and its first copy stored it.
+    await api.as(b).games.post(singles(club.id, b.id, a.id, [{ team1Score: 15, team2Score: 21 }]));
+    const first = await api.as(a).games.post({ ...singles(club.id, a.id, b.id), id, confirmDuplicate: true });
+    expect(first.status).toBe(200);
+    // Its other copy looked the id up a moment too early, and Bea's game comes first in the duplicate check.
+    const findById = api.infra.games.findById;
+    let missed = false;
+    api.infra.games.findById = async (gameId) => {
+      if (missed) return findById(gameId);
+      missed = true;
+      return null;
+    };
+    const again = await api.as(a).games.post({ ...singles(club.id, a.id, b.id), id });
+    expect(again.status).toBe(200);
+    expect(again.data?.id).toBe(id);
+    expect(api.store.games.size).toBe(2);
+  });
+
   it("the other player entering the same result minutes later is told it's already there", async () => {
     const api = testApi();
     const { club, a, b } = club4(api);

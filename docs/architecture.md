@@ -240,7 +240,16 @@ MongoDB connection). Rules that keep that invisible:
   restored *before* the first route loads (≤ 500 ms budget), so pages render from IndexedDB and revalidate. A device
   with nobody signed in shows the login page after 1.5 s at most; a late answer that names someone still signs them in.
 - **Details open from lists.** `gameQuery(api, id, queryClient)` takes its initial data from any cached list, so tapping
-  a game is instant; the detail request only revalidates.
+  a game is instant; the detail request only revalidates. A clubmate's profile opens the same way, from their entry in
+  the club roster (`fromRoster`), and keeps showing it if the profile can't be loaded.
+- **A loader awaits only what the page can't paint without** (`routeQuery` in `app/loaders.ts`): cached data answers at
+  once, and with no connection and nothing cached it fails at once instead of sitting on a skeleton.
+- **A new game doesn't wait for a waking server.** The form gives the save 3 s (`SAVE_PATIENCE_MS`). After that the game
+  goes to the outbox under the same id, the form closes ("Saved on this phone. It'll be sent as soon as the server
+  answers.") and the outbox sends it at once with its own 30 s patience. If the first request did arrive, the id makes
+  the second a no-op (`registerOrQueue` in `features/games/save.ts`). Edits are not queued (they change something
+  another phone may have changed too), but give up after 20 s with "Couldn't reach the server" instead of spinning.
+  Deletes are optimistic.
 - **Writes don't wait for refetches.** A mutation writes the server's answer into every cache that shows it
   (`rememberGame`, `forgetGame`, `rememberReview`, `setQueryData`) and invalidates the rest *without awaiting*: the sheet
   closes as soon as the write returns. Deletes are optimistic with rollback.
@@ -267,17 +276,26 @@ The model is the one from ENGREQ (its ADR-0008), cut down to what this app write
 - **A new version** is offered, not forced: "Update ready / Reload" (`app/service-worker.ts`). The one exception is a
   screen whose code a deploy removed while the app was open (`vite:preloadError`): the app updates and reloads
   itself, once a minute at most, instead of showing an error.
+- **A screen that isn't on the phone** (an `ON_DEMAND` one never opened, or data never fetched) shows "You're offline.
+  This screen isn't saved on this phone yet." (`ErrorFallback`), not a generic failure. When the connection returns
+  the root re-runs the loaders, and a screen whose code is missing loads the page again by itself (a browser
+  remembers a failed import, so asking again in the same page never works), under the same once-a-minute guard and
+  never while a sheet is open.
 - **Reads** come from the persisted query cache (above) and the image cache (`bb-media-v1`: avatars and banners,
   cache-first, at most 600, wiped on sign-out with the rest of the person's data).
-- **Writes: the outbox** (`features/offline/outbox.ts`). A game saved with no network, or whose request never got an
-  answer, is kept in IndexedDB and shown under "Waiting to be sent" (`PendingGames`) and in the banner. It is sent
-  when the network is back, the app is opened or brought to the front, or the person signs in. Entries are per
-  person, sent in order, one flush at a time across tabs (Web Locks). The game's id is its idempotency key, so a
-  request that did arrive is not stored twice. Network errors, 5xx, 429 and 401 keep the entry (retry after 5 s,
-  30 s, 2 min; a 401 asks for sign-in and keeps the queue); any other answer drops it and says why, except
-  `duplicate_game`, which means someone else already registered that game and is reported as such.
-  Sign-out asks first when games are waiting, then deletes them; signing in as someone else drops the other
-  person's entries. A feature adds its own writes by registering an `OutboxHandler` (`features/games/outbox.ts`).
+- **Writes: the outbox** (`features/offline/outbox.ts`). A game saved with no network, or whose request got no answer
+  within 3 s (see above), is kept in IndexedDB and shown under "Waiting to be sent" (`PendingGames`) and in the banner.
+  It is sent when the network is back, the app is opened or brought to the front, or the person signs in. Entries are
+  per person, sent in order, one flush at a time across tabs (Web Locks). The game's id is its idempotency key, so a
+  request that did arrive is not stored twice, and the repeated save is answered only once the ratings are in place
+  (`alreadySaved` replays them for a game stored in the last 5 minutes). An entry the server was already asked about
+  says so before it can be discarded: the game may be there. Network errors, 5xx, 429 and 401 keep the entry (retry
+  after 5 s, 30 s, 2 min; a 401 asks for sign-in and keeps the queue); any other answer drops it and says which game and
+  why. A `duplicate_game` (the form closed before it could ask "is it the same game?") is held instead: the entry stays
+  in the list, unsent, with the question, until the person discards it or taps "Save as another game" (there or on the
+  toast), which queues it again with `confirmDuplicate`. Sign-out asks first when games are waiting, then deletes them;
+  signing in as someone else drops the other person's entries. A feature adds its own writes by registering an
+  `OutboxHandler` (`features/games/outbox.ts`).
 - Mutations run with `networkMode: "always"`: TanStack's default pauses them while offline, and a paused save can
   neither fail nor be queued.
 - **Small function.** `apps/api/scripts/bundle.ts` ships one bundled file plus only runtime dependencies, a Prisma client

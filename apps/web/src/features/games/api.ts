@@ -79,7 +79,8 @@ export const gameQuery = (api: Api, gameId: string, queryClient?: QueryClient) =
  */
 export const registerGame = async (api: Api, body: RegisterGameBody, { timeoutMs }: { timeoutMs?: number } = {}) =>
   unwrap(await api.games.post(body, timeoutMs ? { fetch: { signal: AbortSignal.timeout(timeoutMs) } } : undefined)) as Game;
-export const updateGame = async (api: Api, id: string, body: UpdateGameBody) => unwrap(await api.games({ id }).patch(body)) as Game;
+export const updateGame = async (api: Api, id: string, body: UpdateGameBody, { timeoutMs }: { timeoutMs?: number } = {}) =>
+  unwrap(await api.games({ id }).patch(body, timeoutMs ? { fetch: { signal: AbortSignal.timeout(timeoutMs) } } : undefined)) as Game;
 export const deleteGame = async (api: Api, id: string) => unwrap(await api.games({ id }).delete());
 
 const byPlayedAtDesc = (a: Game, b: Game) => b.playedAt.localeCompare(a.playedAt);

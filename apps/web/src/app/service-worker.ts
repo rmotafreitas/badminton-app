@@ -48,9 +48,28 @@ async function recoverFromStaleCode() {
   const registration = await navigator.serviceWorker?.getRegistration().catch(() => undefined);
   if (!registration) return window.location.reload();
   await registration.update().catch(() => undefined);
+  // No newer version: the file is only missing from this phone (asked for offline), and a fresh page fetches it.
+  if (!registration.installing && !registration.waiting) return window.location.reload();
   const worker = await waitingWorker(registration, 15_000);
   if (worker) activate(worker);
   else window.location.reload();
+}
+
+let codeFailed = false;
+
+/**
+ * A screen's code failed to load in this page (offline, and it isn't one the worker stores ahead). Asking for it again
+ * won't help, as a browser remembers an import that failed: the way back is to load the page again.
+ */
+export const codeLoadFailed = (): boolean => codeFailed;
+
+/**
+ * The error screen is up because code is missing and there is a connection now: load the page again, by itself. The
+ * same way, and under the same once-a-minute guard, as for a stale deploy: if the file is gone because a deploy
+ * replaced it while the phone was offline, only the new version has it.
+ */
+export function reloadForMissingCode(): void {
+  if (codeFailed) void recoverFromStaleCode();
 }
 
 /**
@@ -60,8 +79,9 @@ async function recoverFromStaleCode() {
 export function registerServiceWorker() {
   if (!("serviceWorker" in navigator) || import.meta.env.DEV) return;
   window.addEventListener("vite:preloadError", (event) => {
-    // Handled here: the screen shows its pending state until the reload instead of an error.
+    // Handled here: the app moves to the new version and reloads, or (offline) the screen's error state says why.
     event.preventDefault();
+    codeFailed = true;
     void recoverFromStaleCode();
   });
   window.addEventListener("load", async () => {

@@ -3,7 +3,7 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { PlusIcon, UserPlusIcon, XIcon } from "@phosphor-icons/react";
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
-import { isApiError, isUnavailable } from "@/app/api";
+import { isApiError } from "@/app/api";
 import { useAppContext } from "@/app/context";
 import { clubQuery } from "@/features/clubs";
 import { PlayerAvatar } from "@/shared/components/player-avatar";
@@ -20,18 +20,20 @@ import { Input } from "@/shared/ui/input";
 import { Skeleton } from "@/shared/ui/skeleton";
 import { Spinner } from "@/shared/ui/spinner";
 import { gameQuery, invalidateAfterGame, myGamesQuery, registerGame, rememberGame, updateGame } from "./api";
-import { GAME_REGISTER } from "./outbox";
 import { frequentPartners, PlayerSheet } from "./player-sheet";
+import { QUEUE_TOAST_ID } from "./outbox";
+import { isQueued, registerOrQueue } from "./save";
 import { checkScore, type ScoreError } from "./score";
 import { ScorePicker } from "./score-picker";
 import { scoreLine, teamName } from "./stats";
 
 type SetScore = { a: number | null; b: number | null };
 
-/** A save with no answer in this long is kept on the phone instead (a cold API answers well inside it). */
-const SAVE_TIMEOUT_MS = 20_000;
-/** The game is on this phone, waiting for a connection. */
-const QUEUED = "queued" as const;
+/**
+ * A change to a stored game is not queued (another phone may have changed it too), but it doesn't wait for ever
+ * either: with no answer in this long the form says the server couldn't be reached, and Save is there again.
+ */
+const EDIT_TIMEOUT_MS = 20_000;
 
 /** The server's "this result was registered a moment ago": a question for the person, not a failure. */
 const isDuplicate = (error: unknown) => (isApiError(error, 409) && error.code === "duplicate_game" ? error : null);
@@ -209,34 +211,24 @@ function GameFormBody({
         team2PlayerIds: state.team2 as string[],
         playedAt: new Date(state.playedAt ?? Date.now()).toISOString(),
       };
-      if (game) return updateGame(api, game.id, { ...lineup, sets });
+      if (game) return updateGame(api, game.id, { ...lineup, sets }, { timeoutMs: EDIT_TIMEOUT_MS });
       const base = { clubId, id: saveId, ...(confirmDuplicate && { confirmDuplicate }), ...lineup };
       const body = sets.length === 1 ? { ...base, team1Points: sets[0]!.team1Score, team2Points: sets[0]!.team2Score } : { ...base, sets };
-      // No connection (or no answer): the game stays on this phone under the same id and is sent later, with the time
-      // it was played. Nothing is lost if the first attempt did reach the server: the id makes the replay a no-op.
-      const queue = async () => {
-        await outbox.enqueue(viewerId, GAME_REGISTER, body, saveId);
-        return QUEUED;
-      };
-      if (!navigator.onLine) return queue();
-      let saved: Game;
-      try {
-        saved = await registerGame(api, body, { timeoutMs: SAVE_TIMEOUT_MS });
-      } catch (error) {
-        if (!isUnavailable(error) && !isApiError(error, 429)) throw error;
-        await queue();
-        outbox.retryLater(viewerId);
-        return QUEUED;
-      }
+      const saved = await registerOrQueue(
+        { register: (toSend, options) => registerGame(api, toSend, options), outbox, online: () => navigator.onLine },
+        viewerId,
+        body,
+      );
+      if (isQueued(saved)) return saved;
       // An earlier attempt did reach the server (its answer was lost) and the form was changed before this one: the
       // stored game is this form's game, so it's brought up to date rather than left with the first version.
-      return sameAsSent(saved, { ...lineup, sets }) ? saved : updateGame(api, saved.id, { ...lineup, sets });
+      return sameAsSent(saved, { ...lineup, sets }) ? saved : updateGame(api, saved.id, { ...lineup, sets }, { timeoutMs: EDIT_TIMEOUT_MS });
     },
     onSuccess: (saved) => {
       tick([10, 40, 10]);
       setSaveId(newObjectId());
-      if (saved === QUEUED) {
-        toast.success(t.queued);
+      if (isQueued(saved)) {
+        toast.success(saved.queued === "offline" ? t.queued : t.queuedWaiting, { id: QUEUE_TOAST_ID });
         return onQueued();
       }
       toast.success(t.saved);
@@ -524,6 +516,7 @@ export function GameFormDialog({
   const dict = useDictionary().ui;
   const { api } = useAppContext();
   const club = useQuery({ ...clubQuery(api, clubId), enabled: open });
+  const say = useErrorMessage();
   const [pending, setPending] = useState(false);
   return (
     <ResponsiveSheet
@@ -559,6 +552,11 @@ export function GameFormDialog({
             onSaved?.(saved);
           }}
         />
+      ) : club.isError || club.fetchStatus === "paused" ? (
+        // The form picks from the club's members, and they are not on this phone (and can't be fetched now).
+        <Alert>
+          <AlertDescription>{club.isError ? say(club.error) : dict.games.noPlayersOffline}</AlertDescription>
+        </Alert>
       ) : (
         <div className="space-y-4">
           <Skeleton className="h-12" />

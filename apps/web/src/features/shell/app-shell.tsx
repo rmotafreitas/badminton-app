@@ -143,14 +143,18 @@ function BottomTabs() {
 function OfflineBanner({ userId }: { userId: string }) {
   const online = useOnline();
   const dict = useDictionary().ui;
-  const pending = usePendingWrites(userId).length;
-  if (online && pending === 0) return null;
+  const pending = usePendingWrites(userId);
+  // A game held for the person's answer ("is it the same game?") is not on its way anywhere.
+  const held = pending.filter((entry) => entry.held).length;
+  const sending = pending.length - held;
+  if (online && pending.length === 0) return null;
   return (
     <div role="status" className="flex items-center justify-center gap-2 border-b bg-amber-500/15 px-4 py-2 text-center text-sm text-amber-900 dark:text-amber-200">
-      {online ? <CloudArrowUpIcon className="size-4 shrink-0 animate-pulse" /> : <WifiSlashIcon className="size-4 shrink-0" />}
+      {online ? <CloudArrowUpIcon className={cn("size-4 shrink-0", sending > 0 && "animate-pulse")} /> : <WifiSlashIcon className="size-4 shrink-0" />}
       <span>
         {!online && dict.errors.offline}
-        {pending > 0 && ` ${pendingCount(pending, dict.games)}`}
+        {sending > 0 && ` ${pendingCount(sending, dict.games)}`}
+        {held > 0 && ` ${dict.games.pendingHeldBanner}`}
       </span>
     </div>
   );

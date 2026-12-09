@@ -132,4 +132,13 @@ describe("applyImages (after a record is saved)", () => {
     expect(fetch).not.toHaveBeenCalled();
     vi.unstubAllGlobals();
   });
+  it("a request cut off by its time limit is 'no answer' (a NetworkError), like a connection that dropped", async () => {
+    // A server that never answers; the fetch ends only when its signal says so, as the browser's does.
+    const fetcher = (_input: RequestInfo | URL, init?: RequestInit) =>
+      new Promise<Response>((_resolve, reject) => init?.signal?.addEventListener("abort", () => reject(init.signal!.reason)));
+    const api = createApi(fetcher, "https://app.test");
+    const body = { clubId: "0000000000000000000000aa", type: "SINGLES" as const, team1PlayerIds: ["0000000000000000000000ab"], team2PlayerIds: ["0000000000000000000000ac"], team1Points: 21, team2Points: 15 };
+    const ask = async () => unwrap(await api.games.post(body, { fetch: { signal: AbortSignal.timeout(20) } }));
+    await expect(ask()).rejects.toBeInstanceOf(NetworkError);
+  });
 });

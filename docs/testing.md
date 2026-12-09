@@ -28,7 +28,9 @@ CI (`.github/workflows/ci.yml`) also runs the build, integration and end-to-end 
   following, training log, profile photo and its immutable caching, contact-detail privacy, clubs admin, dark mode and
   Portuguese, offline banner, the phone layout (action sheet, tap-only score entry, live score keeping, the install
   guide), game filters and the standings, the installed app with no network (a cold start on any screen, a game
-  saved offline that survives a restart and is sent later, recovery from a deploy that removed a screen's code), and
+  saved offline that survives a restart and is sent later, a server that takes 8 s to answer while a game is saved
+  and a clubmate's profile is opened, a duplicate result that waits for the person's answer, a screen that isn't
+  stored opening by itself when the network returns, recovery from a deploy that removed a screen's code), and
   Rally Analysis on real video.
 
 ## Rally Analysis E2E: what to expect
