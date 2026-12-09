@@ -11,7 +11,8 @@ const thisMonth = () => {
 // Beatriz played her first game in the badges spec (it runs first: specs run in file order, one at a time).
 test("the month's recap: from the dashboard to a 1080×1920 image", async ({ page }) => {
   await signIn(page, PEOPLE.bea.email);
-  await page.getByRole("link", { name: /See your recap/ }).click();
+  // Exact: in December and January the year's banner is a link too, and its text ends the same way.
+  await page.getByRole("link", { name: "See your recap", exact: true }).click();
   await expect(page).toHaveURL(new RegExp(`/recap/${thisMonth()}$`));
 
   const card = page.locator("[data-recap-card]");

@@ -6,6 +6,7 @@ import { type FormEvent, type ReactNode, useState } from "react";
 import { useAppContext } from "@/app/context";
 import { Brand } from "@/shared/components/logo";
 import { useDictionary } from "@/shared/i18n";
+import { useErrorMessage } from "@/shared/i18n/errors";
 import { Alert, AlertDescription } from "@/shared/ui/alert";
 import { Button } from "@/shared/ui/button";
 import { Field, FieldError, FieldGroup, FieldLabel } from "@/shared/ui/field";
@@ -17,6 +18,7 @@ import { DEFAULT_COUNTRY, PhoneField, toE164 } from "./phone-field";
 
 function PhonePasswordSignIn({ onSignedIn }: { onSignedIn: (user: SessionUser) => Promise<void> }) {
   const dict = useDictionary().ui;
+  const say = useErrorMessage();
   const { api } = useAppContext();
   const [country, setCountry] = useState<CountryCode>(DEFAULT_COUNTRY);
   const [number, setNumber] = useState("");
@@ -72,7 +74,7 @@ function PhonePasswordSignIn({ onSignedIn }: { onSignedIn: (user: SessionUser) =
       </FieldGroup>
       {signIn.error && (
         <Alert variant="destructive">
-          <AlertDescription>{signIn.error.message || dict.errors.body}</AlertDescription>
+          <AlertDescription>{say(signIn.error)}</AlertDescription>
         </Alert>
       )}
       <Button type="submit" className="h-11 w-full" disabled={signIn.isPending || !number.trim() || !password}>

@@ -21,7 +21,7 @@ const newestFirst = [{ playedAt: "desc" as const }, { createdAt: "desc" as const
 export class PrismaGameRepository implements GameRepository {
   constructor(private readonly db: Database) {}
 
-  async create(input: NewGame): Promise<Game> {
+  async create(input: NewGame & { readonly id?: string }): Promise<Game> {
     const row = await this.db.game.create({
       data: {
         ...input,
@@ -59,6 +59,14 @@ export class PrismaGameRepository implements GameRepository {
 
   async listByClub(clubId: string, limit: number): Promise<Game[]> {
     const rows = await this.db.game.findMany({ where: { clubId }, orderBy: newestFirst, take: limit });
+    return rows.map(toGame);
+  }
+
+  async listNear(clubId: string, near: { registeredSince: Date; playedFrom: Date; playedTo: Date }): Promise<Game[]> {
+    const rows = await this.db.game.findMany({
+      where: { clubId, OR: [{ createdAt: { gte: near.registeredSince } }, { playedAt: { gte: near.playedFrom, lte: near.playedTo } }] },
+      orderBy: { createdAt: "desc" },
+    });
     return rows.map(toGame);
   }
 

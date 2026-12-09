@@ -57,6 +57,8 @@ import {
   GetProfile,
   GetRallySession,
   GetRallyUsage,
+  GetClubStandings,
+  GetGameRatings,
   GetRatingHistory,
   GetPlayerBadges,
   GetMyRecap,
@@ -343,6 +345,8 @@ export function createGamesModule(infra: Infrastructure) {
     listPlayerGames: new ListPlayerGames(deps),
     listSharedGames: new ListSharedGames(deps),
     getRatingHistory: new GetRatingHistory(deps),
+    getGameRatings: new GetGameRatings(deps),
+    getClubStandings: new GetClubStandings(deps),
     getPlayerBadges: new GetPlayerBadges(deps),
     getMyRecap: new GetMyRecap({ ...deps, clubs: infra.clubs, profiles: infra.profiles, reviews: infra.reviews }),
   };

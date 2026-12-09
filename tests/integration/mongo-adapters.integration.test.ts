@@ -134,6 +134,29 @@ describe("clubs, games, players", () => {
     const players = await new PrismaPlayerDirectory(db).findPlayers([a!.id, b!.id, "nope"]);
     expect(players.map((p) => p.name).sort()).toEqual(["A", "B"]);
   });
+
+  it("stores a game under the id the client chose, exactly once; lists games by when they were entered", async () => {
+    const users = new PrismaUserRepository(db);
+    const club = await new PrismaClubRepository(db).create({ name: "Twice", location: null });
+    const [a, b] = await Promise.all(["A", "B"].map((n) => users.create({ name: n, provider: "password", providerId: `t-${n}` })));
+    const games = new PrismaGameRepository(db);
+    const id = "b0b0b0b0b0b0b0b0b0b0b0b0";
+    // Played last year, entered now: "registered since" goes by when it was entered.
+    const game = { id, type: "SINGLES" as const, clubId: club.id, sets: [{ team1Score: 21, team2Score: 10 }], registeredById: a!.id, team1PlayerIds: [a!.id], team2PlayerIds: [b!.id], playedAt: new Date("2025-01-01T10:00:00Z") };
+    const before = new Date(Date.now() - 1000);
+    expect((await games.create(game)).id).toBe(id);
+    // The same save twice at once, and once more later: MongoDB's _id index lets one through.
+    const again = await Promise.allSettled([games.create(game), games.create(game)]);
+    expect(again.map((r) => r.status)).toEqual(["rejected", "rejected"]);
+    expect(await db.game.count({ where: { clubId: club.id } })).toBe(1);
+    // "Near": entered since a moment, or played inside a window.
+    const far = { playedFrom: new Date("2020-01-01"), playedTo: new Date("2020-01-02") };
+    const later = new Date(Date.now() + 60_000);
+    expect((await games.listNear(club.id, { registeredSince: before, ...far })).map((g) => g.id)).toEqual([id]);
+    expect(await games.listNear(club.id, { registeredSince: later, ...far })).toEqual([]);
+    const around = { playedFrom: new Date("2025-01-01T09:50:00Z"), playedTo: new Date("2025-01-01T10:10:00Z") };
+    expect((await games.listNear(club.id, { registeredSince: later, ...around })).map((g) => g.id)).toEqual([id]);
+  });
 });
 
 describe("profiles and training", () => {

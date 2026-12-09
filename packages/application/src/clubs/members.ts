@@ -27,10 +27,10 @@ interface Deps {
 
 /** The club, after checking `actor` may manage it. Outsiders get NotFound (the club's existence is private). */
 async function managedClub(deps: Deps, actor: Actor, clubId: string) {
-  if (!isObjectId(clubId)) throw new NotFound("Club not found.");
-  if (!canManageClub(actor, clubId)) throw canViewClub(actor, clubId) ? new Forbidden() : new NotFound("Club not found.");
+  if (!isObjectId(clubId)) throw new NotFound("Club not found.", "club_not_found");
+  if (!canManageClub(actor, clubId)) throw canViewClub(actor, clubId) ? new Forbidden() : new NotFound("Club not found.", "club_not_found");
   const club = await deps.clubs.findWithMembers(clubId);
-  if (!club) throw new NotFound("Club not found.");
+  if (!club) throw new NotFound("Club not found.", "club_not_found");
   return club;
 }
 
@@ -60,7 +60,7 @@ async function keepsAnActiveAdmin(users: UserRepository, actor: Actor, members: 
 
 function memberOf(members: readonly ClubMember[], userId: string) {
   const member = members.find((m) => m.id === userId);
-  if (!member) throw new NotFound("This person isn't a member of the club.");
+  if (!member) throw new NotFound("This person isn't a member of the club.", "not_a_member");
   return member;
 }
 
@@ -82,7 +82,7 @@ export class AddClubMember {
     let user: User | null;
     if ("userId" in input) {
       user = isObjectId(input.userId) ? await users.findById(input.userId) : null;
-      if (!user) throw new NotFound("User not found.");
+      if (!user) throw new NotFound("User not found.", "user_not_found");
     } else {
       const email = normalizeEmail(input.email);
       const phone = normalizePhone(input.phone);
@@ -163,7 +163,7 @@ export class UpdateClubMember {
     const member = memberOf(club.members, userId);
     const { users } = this.deps;
     const user = await users.findById(userId);
-    if (!user) throw new NotFound("This person isn't a member of the club.");
+    if (!user) throw new NotFound("This person isn't a member of the club.", "not_a_member");
 
     checkClubRoles(changes.roles);
     // Everything is checked before anything is written.
@@ -191,7 +191,7 @@ export class UpdateClubMember {
     if (nextRoles) await users.setRoles(userId, nextRoles);
     if (name !== undefined) await this.deps.profiles.update(userId, { name });
     const updated = await users.findById(userId);
-    if (!updated) throw new NotFound("This person isn't a member of the club.");
+    if (!updated) throw new NotFound("This person isn't a member of the club.", "not_a_member");
     return updated;
   }
 }

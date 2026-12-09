@@ -3,7 +3,7 @@ import { type PersistedClient, type Persister, persistQueryClient } from "@tanst
 import { createStore, del, get, keys, set } from "idb-keyval";
 
 /** Bump when the shape of anything persisted changes: older data is then dropped instead of misread. */
-export const CACHE_SCHEMA_VERSION = 1;
+export const CACHE_SCHEMA_VERSION = 2;
 const MAX_AGE_MS = 7 * 24 * 60 * 60_000;
 /** One entry per signed-in user: nothing is ever shared between accounts on one device. */
 const KEY_PREFIX = "bb:query-cache:";

@@ -1,6 +1,7 @@
 import {
   ErrorResponseSchema,
   GameListSchema,
+  GameRatingsSchema,
   GameSchema,
   IdParamsSchema,
   IdSchema,
@@ -9,13 +10,14 @@ import {
   RecapQuerySchema,
   RecapSchema,
   RegisterGameBodySchema,
+  StandingsSchema,
   UpdateGameBodySchema,
 } from "@bb/contracts";
 import { Elysia } from "elysia";
 import { z } from "zod";
 import type { Authentication } from "@/http";
 import type { ApiDeps } from "@/modules/deps";
-import { presentBadge, presentGame, presentRecap } from "@/modules/presenters";
+import { presentBadge, presentGame, presentRecap, presentStandings } from "@/modules/presenters";
 
 const errors = { 401: ErrorResponseSchema, 403: ErrorResponseSchema, 404: ErrorResponseSchema, 422: ErrorResponseSchema };
 const list = { 200: GameListSchema, ...errors };
@@ -30,7 +32,7 @@ export function gameRoutes(auth: Authentication, deps: ApiDeps) {
         const input = { ...rest, ...(playedAt && { playedAt: new Date(playedAt) }) };
         return presentGame(await deps.registerGame.execute({ actor, input }));
       },
-      { auth: true, body: RegisterGameBodySchema, response: { 200: GameSchema, ...errors } },
+      { auth: true, body: RegisterGameBodySchema, response: { 200: GameSchema, 409: ErrorResponseSchema, ...errors } },
     )
     .get("/mine", async ({ actor }) => (await deps.listPlayerGames.execute({ actor, playerId: actor.userId })).map(presentGame), {
       auth: true,
@@ -40,6 +42,11 @@ export function gameRoutes(auth: Authentication, deps: ApiDeps) {
       "/club/:clubId",
       async ({ actor, params }) => (await deps.listClubGames.execute({ actor, clubId: params.clubId })).map(presentGame),
       { auth: true, params: z.object({ clubId: IdSchema }), response: list },
+    )
+    .get(
+      "/club/:clubId/standings",
+      async ({ actor, params }) => presentStandings(await deps.getClubStandings.execute({ actor, clubId: params.clubId })),
+      { auth: true, params: z.object({ clubId: IdSchema }), response: { 200: StandingsSchema, ...errors } },
     )
     .get(
       "/player/:playerId",
@@ -70,6 +77,18 @@ export function gameRoutes(auth: Authentication, deps: ApiDeps) {
       "/badges/:playerId",
       async ({ actor, params }) => (await deps.getPlayerBadges.execute({ actor, playerId: params.playerId })).map(presentBadge),
       { auth: true, params: z.object({ playerId: IdSchema }), response: { 200: BadgeListSchema, ...errors } },
+    )
+    .get(
+      "/:id/ratings",
+      async ({ actor, params }) => {
+        const ratings = await deps.getGameRatings.execute({ actor, gameId: params.id });
+        return {
+          players: ratings.changes.map((c) => ({ playerId: c.playerId, before: c.before, after: c.after })),
+          team1WinChance: Math.round(ratings.team1WinChance * 1000) / 1000,
+          upset: ratings.upset,
+        };
+      },
+      { auth: true, params: IdParamsSchema, response: { 200: GameRatingsSchema, ...errors } },
     )
     .get("/:id", async ({ actor, params }) => presentGame(await deps.getGame.execute({ actor, gameId: params.id })), {
       auth: true,

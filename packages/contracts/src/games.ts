@@ -37,20 +37,81 @@ export const GameListSchema = z.array(GameSchema);
 
 const Lineup = { type: GameTypeSchema, team1PlayerIds: TeamIds, team2PlayerIds: TeamIds, playedAt: IsoDateTime.optional() };
 
+const NewGame = {
+  clubId: IdSchema,
+  /**
+   * The game's id, chosen by the client before the first attempt. Sending the same save again (a lost answer, a
+   * second tap) returns the game already stored instead of creating another.
+   */
+  id: IdSchema.optional(),
+  /** Save even though the same result was registered a moment ago (409 `duplicate_game` otherwise). */
+  confirmDuplicate: z.boolean().optional(),
+  ...Lineup,
+};
+
 /** Full sets, or a quick result entered as points of one set. */
 export const RegisterGameBodySchema = z.union([
-  z.object({ clubId: IdSchema, ...Lineup, sets: Sets }),
-  z.object({ clubId: IdSchema, ...Lineup, team1Points: Score, team2Points: Score }),
+  z.object({ ...NewGame, sets: Sets }),
+  z.object({ ...NewGame, team1Points: Score, team2Points: Score }),
 ]);
 export type RegisterGameBody = z.infer<typeof RegisterGameBodySchema>;
 
 export const UpdateGameBodySchema = z.object({ ...Lineup, sets: Sets }).partial();
 export type UpdateGameBody = z.infer<typeof UpdateGameBodySchema>;
 
-export const RatingPointSchema = z.object({ gameId: IdSchema, playedAt: IsoDateTime, rating: z.number() });
-/** `GET /api/games/ratings/:playerId`: the player's rating after each game, per discipline. */
+export const OutcomeSchema = z.enum(["W", "L", "D"]);
+export const RatingPointSchema = z.object({
+  gameId: IdSchema,
+  playedAt: IsoDateTime,
+  /** The rating after the game. */
+  rating: z.number(),
+  /** Points gained or lost in this game. */
+  change: z.number(),
+  /** The game from the player's side. */
+  outcome: OutcomeSchema,
+});
+export type RatingPoint = z.infer<typeof RatingPointSchema>;
+/**
+ * `GET /api/games/ratings/:playerId`: the player's rating after each game, per discipline. One point per game they
+ * ever played, also games the caller can't open, so totals taken from it are the player's real totals.
+ */
 export const RatingHistorySchema = z.object({ singles: z.array(RatingPointSchema), doubles: z.array(RatingPointSchema) });
 export type RatingHistory = z.infer<typeof RatingHistorySchema>;
+
+/** `GET /api/games/:id/ratings`: how the game moved each of its players. */
+export const GameRatingsSchema = z.object({
+  players: z.array(z.object({ playerId: IdSchema, before: z.number(), after: z.number() })),
+  /** Team 1's chance of winning before the game, 0..1. */
+  team1WinChance: z.number(),
+  /** The lower-rated side won by a real margin. */
+  upset: z.boolean(),
+});
+export type GameRatings = z.infer<typeof GameRatingsSchema>;
+
+export const StandingSchema = z.object({
+  player: GamePlayerSchema,
+  /** Place in the club today, 1 = first. */
+  rank: z.number().int(),
+  /** Place when the period started; null when the player hadn't played this type yet (new in the ranking). */
+  previousRank: z.number().int().nullable(),
+  rating: z.number(),
+  /** Rating when the period started. */
+  previousRating: z.number(),
+  games: z.number().int(),
+  wins: z.number().int(),
+  losses: z.number().int(),
+  draws: z.number().int(),
+  /** Games played inside the period. */
+  recentGames: z.number().int(),
+});
+export type Standing = z.infer<typeof StandingSchema>;
+
+/**
+ * `GET /api/games/club/:clubId/standings`: the club's ranking per discipline, best first, with each player's place
+ * and rating `periodDays` ago. Only players with a game of that type are listed.
+ */
+export const StandingsSchema = z.object({ periodDays: z.number().int(), singles: z.array(StandingSchema), doubles: z.array(StandingSchema) });
+export type Standings = z.infer<typeof StandingsSchema>;
 
 export const BadgeIdSchema = z.enum(["regular", "winner", "streak", "giantKiller", "comeback", "clutch", "dominant", "allRounder", "social", "partnership", "peak"]);
 export type BadgeId = z.infer<typeof BadgeIdSchema>;

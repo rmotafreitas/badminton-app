@@ -2,6 +2,8 @@ import type { SessionUser } from "@bb/contracts";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { createRouter, RouterProvider } from "@tanstack/react-router";
 import { expireSession, sessionKey, sessionRevalidated } from "@/features/auth";
+import { gameOutboxHandlers } from "@/features/games";
+import { createIdbOutboxStore, Outbox } from "@/features/offline";
 import { routeTree } from "@/routeTree.gen";
 import { ErrorFallback, NotFoundFallback, PendingFallback } from "@/shared/fallbacks";
 import { createApi } from "./api";
@@ -17,7 +19,23 @@ export function createAppRouter() {
     // Global 401 policy: session null, user data gone, every guard re-runs (redirect to login with the return URL).
     onUnauthenticated: () => void expireSession(context, () => router.invalidate()),
   });
-  const context: AppContext = { queryClient, api, persistence };
+  // A queued write answered 401: ask who is signed in; if nobody is, the session subscription below ends the session
+  // (the queue is kept and goes out after the next sign-in).
+  const outbox = new Outbox(createIdbOutboxStore(), gameOutboxHandlers(api, queryClient), {
+    onNeedsSignIn: () => void queryClient.refetchQueries({ queryKey: sessionKey, exact: true }),
+  });
+  const context: AppContext = { queryClient, api, persistence, outbox };
+
+  // Queued writes go out when the connection returns, when the app comes back to the foreground and once the
+  // session is confirmed at start-up (the outbox also retries on its own while online).
+  const flushOutbox = () => {
+    const user = queryClient.getQueryData<SessionUser | null>(sessionKey);
+    if (user && navigator.onLine) void outbox.flush(user.id);
+  };
+  window.addEventListener("online", flushOutbox);
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible") flushOutbox();
+  });
 
   // The background revalidation of the session (started from the snapshot) may find it gone.
   queryClient.getQueryCache().subscribe((event) => {
@@ -26,6 +44,7 @@ export function createAppRouter() {
     if (event.action.manual) return;
     void sessionRevalidated(context, event.query.state.data as SessionUser | null).then((change) => {
       if (change === "expired") void expireSession(context, () => router.invalidate());
+      else flushOutbox();
       if (change === "appeared") void router.invalidate();
     });
   });

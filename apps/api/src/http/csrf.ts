@@ -24,6 +24,6 @@ export function csrfGuard(appOrigin: string) {
           : undefined;
     if (!refusal) return;
     set.status = 403;
-    return { code: "forbidden", message: refusal, requestId: currentRequestId(set) } satisfies ErrorResponse;
+    return { code: "csrf_refused", message: refusal, requestId: currentRequestId(set) } satisfies ErrorResponse;
   });
 }

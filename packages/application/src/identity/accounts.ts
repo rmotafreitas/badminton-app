@@ -46,7 +46,7 @@ interface Deps {
 
 export const cleanPersonName = (name: string) => {
   const trimmed = name.trim();
-  if (trimmed.length > 80) throw new BusinessRuleViolation("A name has at most 80 characters.");
+  if (trimmed.length > 80) throw new BusinessRuleViolation("A name has at most 80 characters.", "invalid_name");
   return trimmed;
 };
 
@@ -75,7 +75,7 @@ export async function contactFor(
 }
 
 async function checkClub(clubs: Deps["clubs"], clubId: string | null | undefined) {
-  if (clubId && (!isObjectId(clubId) || !(await clubs.findById(clubId)))) throw new NotFound("Club not found.");
+  if (clubId && (!isObjectId(clubId) || !(await clubs.findById(clubId)))) throw new NotFound("Club not found.", "club_not_found");
 }
 
 /** A system admin creates an account ahead of the person's first sign-in (an invite). */
@@ -104,7 +104,7 @@ export class UpdateAccount {
   async execute({ actor, userId, input }: { actor: Actor; userId: string; input: AccountInput }): Promise<User> {
     if (!isSystemAdmin(actor)) throw new Forbidden();
     const user = isObjectId(userId) ? await this.deps.users.findById(userId) : null;
-    if (!user) throw new NotFound("User not found.");
+    if (!user) throw new NotFound("User not found.", "user_not_found");
     if (userId === actor.userId) {
       if (input.isActive === false) throw new BusinessRuleViolation("You can't deactivate your own account.", "self_deactivate");
       if (input.roles && !input.roles.includes("SYSTEM_ADMIN")) {
@@ -128,7 +128,7 @@ export class UpdateAccount {
     if (input.roles || movesClub) await this.deps.users.setRoles(userId, nextRoles);
     if (input.name !== undefined) await this.deps.profiles.update(userId, { name: cleanPersonName(input.name) });
     const updated = await this.deps.users.findById(userId);
-    if (!updated) throw new NotFound("User not found.");
+    if (!updated) throw new NotFound("User not found.", "user_not_found");
     return updated;
   }
 }
@@ -139,7 +139,7 @@ export class DeleteAccount {
   async execute({ actor, userId }: { actor: Actor; userId: string }): Promise<void> {
     if (!isSystemAdmin(actor)) throw new Forbidden();
     if (userId === actor.userId) throw new BusinessRuleViolation("You can't delete your own account.", "self_delete");
-    if (!isObjectId(userId) || !(await this.deps.users.findById(userId))) throw new NotFound("User not found.");
+    if (!isObjectId(userId) || !(await this.deps.users.findById(userId))) throw new NotFound("User not found.", "user_not_found");
     const history = (await this.deps.games.countForUser(userId)) + (await this.deps.rally.findForUser(userId)).length;
     if (history > 0) throw new Conflict("This account has games or recordings, so deactivate it instead.", "user_has_history");
     // Registrations and details go with the account (cascade); their signed scans live in storage, so delete those.

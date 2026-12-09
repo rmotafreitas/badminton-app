@@ -103,7 +103,7 @@ export function cleanForm(input: RegistrationForm): RegistrationForm {
 async function memberOf(deps: Deps, actor: Actor, userId: string): Promise<User> {
   const user = isObjectId(userId) ? await deps.users.findById(userId) : null;
   // Someone you may not see the details of doesn't exist, as far as you're concerned.
-  if (!user || !canSeePersonalDetails(actor, { userId: user.id, clubId: user.clubId })) throw new NotFound("Member not found.");
+  if (!user || !canSeePersonalDetails(actor, { userId: user.id, clubId: user.clubId })) throw new NotFound("Member not found.", "member_not_found");
   return user;
 }
 
@@ -117,10 +117,10 @@ const formOf = async (deps: Deps, clubId: string) => (await deps.forms.find(club
 
 async function registrationFor(deps: Deps, actor: Actor, id: string, mode: "view" | "manage"): Promise<Registration> {
   const registration = isObjectId(id) ? await deps.registrations.findById(id) : null;
-  if (!registration) throw new NotFound("Registration not found.");
+  if (!registration) throw new NotFound("Registration not found.", "registration_not_found");
   const manager = canManageRegistrations(actor, registration.clubId);
   if (manager || (mode === "view" && registration.userId === actor.userId)) return registration;
-  throw registration.userId === actor.userId ? new Forbidden() : new NotFound("Registration not found.");
+  throw registration.userId === actor.userId ? new Forbidden() : new NotFound("Registration not found.", "registration_not_found");
 }
 
 export interface RegistrationSheet {
@@ -234,9 +234,9 @@ export interface ClubRegistrationRow {
 export class ListClubRegistrations {
   constructor(private readonly deps: Deps) {}
   async execute({ actor, clubId }: { actor: Actor; clubId: string }) {
-    if (!isObjectId(clubId) || !canManageRegistrations(actor, clubId)) throw new NotFound("Club not found.");
+    if (!isObjectId(clubId) || !canManageRegistrations(actor, clubId)) throw new NotFound("Club not found.", "club_not_found");
     const club = await this.deps.clubs.findWithMembers(clubId);
-    if (!club) throw new NotFound("Club not found.");
+    if (!club) throw new NotFound("Club not found.", "club_not_found");
     const form = await formOf(this.deps, clubId);
     const registrations = new Map((await this.deps.registrations.listByClub(clubId, form.season)).map((r) => [r.userId, r]));
     const rows: ClubRegistrationRow[] = club.members.map((m) => ({
@@ -297,7 +297,7 @@ export class CompleteSignedUpload {
   constructor(private readonly deps: Deps) {}
   async execute({ actor, id, key, contentType }: { actor: Actor; id: string; key: string; contentType: string }): Promise<Registration> {
     const registration = await registrationFor(this.deps, actor, id, "manage");
-    if (!key.startsWith(fileKeyPrefix(registration)) || key.includes("..")) throw new BusinessRuleViolation("Invalid key.");
+    if (!key.startsWith(fileKeyPrefix(registration)) || key.includes("..")) throw new BusinessRuleViolation("Invalid key.", "invalid_file_key");
     if (!(SIGNED_FILE_TYPES as readonly string[]).includes(contentType)) throw new BusinessRuleViolation("Upload a PDF or a photo.", "bad_file_type");
     if (registration.signedFileKey && registration.signedFileKey !== key) await this.deps.storage.delete(registration.signedFileKey);
     return this.deps.registrations.update(id, { signedFileKey: key, signedFileType: contentType, signedReceived: true });
@@ -309,7 +309,7 @@ export class GetSignedFileUrl {
   constructor(private readonly deps: Deps) {}
   async execute({ actor, id }: { actor: Actor; id: string }) {
     const registration = await registrationFor(this.deps, actor, id, "view");
-    if (!registration.signedFileKey) throw new NotFound("No scan uploaded.");
+    if (!registration.signedFileKey) throw new NotFound("No scan uploaded.", "no_scan");
     return { url: await this.deps.storage.presignGet(registration.signedFileKey, 10 * 60), contentType: registration.signedFileType };
   }
 }
@@ -336,7 +336,7 @@ export class DeleteRegistration {
 export class GetRegistrationForm {
   constructor(private readonly deps: Deps) {}
   async execute({ actor, clubId }: { actor: Actor; clubId: string }) {
-    if (!isObjectId(clubId) || !canManageRegistrations(actor, clubId)) throw new NotFound("Club not found.");
+    if (!isObjectId(clubId) || !canManageRegistrations(actor, clubId)) throw new NotFound("Club not found.", "club_not_found");
     return formOf(this.deps, clubId);
   }
 }
@@ -344,8 +344,8 @@ export class GetRegistrationForm {
 export class UpdateRegistrationForm {
   constructor(private readonly deps: Deps) {}
   async execute({ actor, clubId, form }: { actor: Actor; clubId: string; form: RegistrationForm }): Promise<RegistrationForm> {
-    if (!isObjectId(clubId) || !canManageRegistrations(actor, clubId)) throw new NotFound("Club not found.");
-    if (!(await this.deps.clubs.findById(clubId))) throw new NotFound("Club not found.");
+    if (!isObjectId(clubId) || !canManageRegistrations(actor, clubId)) throw new NotFound("Club not found.", "club_not_found");
+    if (!(await this.deps.clubs.findById(clubId))) throw new NotFound("Club not found.", "club_not_found");
     const clean = cleanForm(form);
     await this.deps.forms.save(clubId, clean);
     return clean;

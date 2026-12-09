@@ -1,9 +1,10 @@
 import type { SessionUser } from "@bb/contracts";
 import { Link, useRouterState } from "@tanstack/react-router";
-import { BuildingsIcon, CalendarCheckIcon, CertificateIcon, DatabaseIcon, HouseIcon, PulseIcon, SignatureIcon, TrophyIcon, UserIcon, UsersIcon, VideoCameraIcon, WifiSlashIcon } from "@phosphor-icons/react";
+import { BuildingsIcon, CalendarCheckIcon, CertificateIcon, CloudArrowUpIcon, DatabaseIcon, HouseIcon, PulseIcon, RankingIcon, SignatureIcon, TrophyIcon, UserIcon, UsersIcon, VideoCameraIcon, WifiSlashIcon } from "@phosphor-icons/react";
 import type { ReactNode } from "react";
 import { hasRole, isStaff } from "@/features/auth";
-import { BadgeToasts } from "@/features/games";
+import { BadgeToasts, pendingCount } from "@/features/games";
+import { usePendingWrites } from "@/features/offline";
 import { Brand } from "@/shared/components/logo";
 import { useOnline } from "@/shared/hooks/use-online";
 import { useDictionary } from "@/shared/i18n";
@@ -28,6 +29,7 @@ import {
 import { AccountMenu } from "./account-menu";
 import { useCloseOnNavigate } from "@/shared/hooks/use-close-on-navigate";
 import { QuickActionsMenu, QuickActionsSheet } from "./quick-actions";
+import { useWarmTabs } from "./warm-up";
 
 type NavItem = { to: string; label: string; icon: typeof HouseIcon; exact?: boolean };
 
@@ -46,6 +48,7 @@ function useNav(user: SessionUser) {
     {
       label: nav.club,
       items: [
+        ...(user.clubId ? [{ to: "/standings", label: nav.standings, icon: RankingIcon }] : []),
         { to: "/users", label: nav.members, icon: UsersIcon },
         ...(hasRole(user, "SYSTEM_ADMIN") ? [{ to: "/clubs", label: nav.clubs, icon: BuildingsIcon }] : []),
         ...(user.clubId && hasRole(user, "SYSTEM_ADMIN", "CLUB_ADMIN") ? [{ to: "/club-registrations", label: nav.registrations, icon: CertificateIcon }] : []),
@@ -133,14 +136,22 @@ function BottomTabs() {
   );
 }
 
-/** Saved data keeps showing offline; this says why nothing refreshes. */
-function OfflineBanner() {
+/**
+ * Saved data keeps showing offline; this says why nothing refreshes, and how many games are still on this phone only
+ * (offline, or online and on their way).
+ */
+function OfflineBanner({ userId }: { userId: string }) {
   const online = useOnline();
   const dict = useDictionary().ui;
-  if (online) return null;
+  const pending = usePendingWrites(userId).length;
+  if (online && pending === 0) return null;
   return (
-    <div role="status" className="flex items-center justify-center gap-2 border-b bg-amber-500/15 px-4 py-2 text-sm text-amber-900 dark:text-amber-200">
-      <WifiSlashIcon className="size-4" /> {dict.errors.offline}
+    <div role="status" className="flex items-center justify-center gap-2 border-b bg-amber-500/15 px-4 py-2 text-center text-sm text-amber-900 dark:text-amber-200">
+      {online ? <CloudArrowUpIcon className="size-4 shrink-0 animate-pulse" /> : <WifiSlashIcon className="size-4 shrink-0" />}
+      <span>
+        {!online && dict.errors.offline}
+        {pending > 0 && ` ${pendingCount(pending, dict.games)}`}
+      </span>
     </div>
   );
 }
@@ -154,6 +165,7 @@ function CloseMobileSidebarOnNavigate() {
 
 export function AppShell({ user, children }: { user: SessionUser; children: ReactNode }) {
   const dict = useDictionary().ui;
+  useWarmTabs(user);
   return (
     <SidebarProvider>
       <CloseMobileSidebarOnNavigate />
@@ -196,7 +208,7 @@ export function AppShell({ user, children }: { user: SessionUser; children: Reac
             </div>
           </div>
         </header>
-        <OfflineBanner />
+        <OfflineBanner userId={user.id} />
         <main className="flex-1 px-safe pb-[calc(6rem+env(safe-area-inset-bottom))] short:pb-[calc(4rem+env(safe-area-inset-bottom))] lg:pb-0">{children}</main>
       </SidebarInset>
       <BottomTabs />

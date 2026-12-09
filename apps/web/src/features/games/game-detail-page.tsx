@@ -1,11 +1,12 @@
-import type { Game, SessionUser } from "@bb/contracts";
+import type { Game, GameRatings, SessionUser } from "@bb/contracts";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { ArrowLeftIcon, PencilSimpleIcon, TrashIcon, TrophyIcon } from "@phosphor-icons/react";
+import { ArrowLeftIcon, ChartLineUpIcon, LightningIcon, PencilSimpleIcon, TrashIcon, TrophyIcon } from "@phosphor-icons/react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { useAppContext } from "@/app/context";
 import { isStaff } from "@/features/auth";
+import { TitleIcon } from "@/shared/components/icons";
 import { Page } from "@/shared/components/page-header";
 import { PlayerAvatar } from "@/shared/components/player-avatar";
 import { useDictionary, useLanguage } from "@/shared/i18n";
@@ -24,9 +25,10 @@ import {
 } from "@/shared/ui/alert-dialog";
 import { Badge } from "@/shared/ui/badge";
 import { Button } from "@/shared/ui/button";
-import { Card, CardContent } from "@/shared/ui/card";
-import { deleteGame, forgetGame, gameQuery, invalidateAfterGame } from "./api";
-import { OutcomeBadge } from "./components";
+import { Card, CardContent, CardHeader, CardTitle } from "@/shared/ui/card";
+import { Skeleton } from "@/shared/ui/skeleton";
+import { deleteGame, forgetGame, gameQuery, gameRatingsQuery, invalidateAfterGame } from "./api";
+import { OutcomeBadge, RatingDelta } from "./components";
 import { GameFormDialog } from "./game-form";
 import { outcomeFor, sideOf } from "./stats";
 
@@ -39,7 +41,7 @@ function TeamColumn({ game, side }: { game: Game; side: "team1" | "team2" }) {
       <div className="flex -space-x-3">
         {players.map((p) => (
           <Link key={p.id} to="/profile/$userId" params={{ userId: p.id }}>
-            <PlayerAvatar id={p.id} name={p.name} photoUrl={p.photoUrl} className={cn("size-12 ring-4 ring-card sm:size-16 md:size-20", won && "ring-primary/30")} />
+            <PlayerAvatar id={p.id} name={p.name} photoUrl={p.photoUrl} size="full" className={cn("size-12 ring-4 ring-card sm:size-16 md:size-20", won && "ring-primary/30")} />
           </Link>
         ))}
       </div>
@@ -59,12 +61,82 @@ function TeamColumn({ game, side }: { game: Game; side: "team1" | "team2" }) {
   );
 }
 
+/**
+ * How the game moved everyone: who was the favourite, then each player's rating before and after. Loads after the
+ * game itself (the page never waits for it), and stays hidden if it can't be loaded.
+ */
+function RatingCard({ game, ratings }: { game: Game; ratings: GameRatings | undefined }) {
+  const dict = useDictionary().ui;
+  const t = dict.games;
+  const byPlayer = new Map(ratings?.players.map((p) => [p.playerId, p]));
+  const chance1 = ratings ? Math.round(ratings.team1WinChance * 100) : 50;
+  const firstNames = (side: "team1" | "team2") =>
+    (side === "team1" ? game.team1Players : game.team2Players).map((p) => (p.name || dict.common.unknownPlayer).split(" ")[0]).join(" & ");
+  return (
+    <Card>
+      <CardHeader className="flex flex-row items-center justify-between gap-2">
+        <CardTitle className="flex items-center gap-2">
+          <TitleIcon icon={ChartLineUpIcon} /> {t.ratingChange}
+        </CardTitle>
+        {ratings?.upset && (
+          <Badge className="gap-1 bg-gold/20 text-gold-foreground hover:bg-gold/20 dark:text-gold">
+            <LightningIcon weight="fill" className="size-3" /> {t.upset}
+          </Badge>
+        )}
+      </CardHeader>
+      <CardContent className="space-y-5">
+        {!ratings ? (
+          <Skeleton className="h-28" />
+        ) : (
+          <>
+            <div className="space-y-1.5">
+              <p className="text-xs font-medium tracking-wide text-muted-foreground uppercase">{t.winChance}</p>
+              <div className="tabular flex items-baseline justify-between gap-3 text-sm">
+                <span className="min-w-0 truncate">
+                  <span className="font-semibold">{chance1}%</span> <span className="text-muted-foreground">{firstNames("team1")}</span>
+                </span>
+                <span className="min-w-0 truncate text-right">
+                  <span className="text-muted-foreground">{firstNames("team2")}</span> <span className="font-semibold">{100 - chance1}%</span>
+                </span>
+              </div>
+              <div className="flex h-2 gap-0.5 overflow-hidden rounded-full" aria-hidden>
+                <div className="rounded-full bg-primary" style={{ width: `${chance1}%` }} />
+                <div className="flex-1 rounded-full bg-muted-foreground/30" />
+              </div>
+            </div>
+            <ul className="divide-y">
+              {[...game.team1Players, ...game.team2Players].map((p) => {
+                const move = byPlayer.get(p.id);
+                return (
+                  <li key={p.id} className="flex items-center gap-3 py-2.5">
+                    <PlayerAvatar id={p.id} name={p.name} photoUrl={p.photoUrl} className="size-8" />
+                    <span className="min-w-0 flex-1 truncate text-sm font-medium">{p.name || dict.common.unknownPlayer}</span>
+                    {move && (
+                      <>
+                        <span className="tabular text-sm whitespace-nowrap text-muted-foreground">
+                          {Math.round(move.before)} → <span className="font-semibold text-foreground">{Math.round(move.after)}</span>
+                        </span>
+                        <RatingDelta value={move.after - move.before} className="w-9 text-right text-sm" />
+                      </>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          </>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
+
 export function GameDetailPage({ gameId, user, slot }: { gameId: string; user: SessionUser; slot?: React.ReactNode }) {
   const dict = useDictionary().ui;
   const { lang } = useLanguage();
   const { api, queryClient } = useAppContext();
   const navigate = useNavigate();
   const { data: game } = useQuery(gameQuery(api, gameId, queryClient));
+  const ratings = useQuery({ ...gameRatingsQuery(api, gameId), enabled: !!game });
   const [editing, setEditing] = useState(false);
   const remove = useMutation({
     mutationFn: () => deleteGame(api, gameId),
@@ -142,6 +214,8 @@ export function GameDetailPage({ gameId, user, slot }: { gameId: string; user: S
           <TeamColumn game={game} side="team2" />
         </CardContent>
       </Card>
+
+      {!ratings.isError && <RatingCard game={game} ratings={ratings.data} />}
 
       {slot}
 

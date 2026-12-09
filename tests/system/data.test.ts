@@ -396,10 +396,10 @@ describe("data: writes go through the rules", () => {
     const game = await admin.games.post({ clubId: w.club.id, type: "SINGLES", team1PlayerIds: [w.player.id], team2PlayerIds: [w.coach.id], team1Points: 21, team2Points: 9 });
     const id = (game.data as any).id;
     const root = w.cookie(w.admin);
-    for (const intruder of [w.outsider.id, w.admin.id]) {
+    for (const [intruder, code] of [[w.outsider.id, "player_not_in_club"], [w.admin.id, "system_admin_player"]] as const) {
       const res = await write(w.api, root, "PATCH", `/api/data/games/${id}`, { team2PlayerIds: [intruder] });
       expect(res.status).toBe(422);
-      expect((await json(res)).code).toBe("player_not_in_club");
+      expect((await json(res)).code).toBe(code);
     }
     // Rui moves to another club: the game still has him, and editing it (even its players) keeps working.
     expect((await write(w.api, root, "PATCH", `/api/data/users/${w.coach.id}`, { clubId: w.other.id })).status).toBe(200);

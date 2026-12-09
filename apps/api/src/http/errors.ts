@@ -38,7 +38,8 @@ function toErrorReply(code: unknown, error: unknown): { status: number; body: Er
   if (error instanceof DomainError) {
     const status = STATUS_BY_ERROR.find(([type]) => error instanceof type)?.[1] ?? 500;
     const retry = error instanceof RateLimited ? { retryAfterSeconds: error.retryAfterSeconds } : {};
-    return { status, body: { code: error.code, message: error.message, ...retry } };
+    const details = error.details ? { details: error.details } : {};
+    return { status, body: { code: error.code, message: error.message, ...retry, ...details } };
   }
   if (code === "VALIDATION") {
     const validation = error as ValidationLike;

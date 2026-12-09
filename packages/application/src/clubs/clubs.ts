@@ -24,7 +24,7 @@ export interface ClubInput {
 
 const cleanName = (name: string) => {
   const trimmed = name.trim();
-  if (trimmed.length < 2 || trimmed.length > 80) throw new BusinessRuleViolation("A club name has 2 to 80 characters.");
+  if (trimmed.length < 2 || trimmed.length > 80) throw new BusinessRuleViolation("A club name has 2 to 80 characters.", "invalid_club_name");
   return trimmed;
 };
 
@@ -38,9 +38,9 @@ interface Deps {
 export class GetClub {
   constructor(private readonly deps: Pick<Deps, "clubs">) {}
   async execute({ actor, clubId }: { actor: Actor; clubId: string }): Promise<ClubWithMembers> {
-    if (!isObjectId(clubId) || !canViewClub(actor, clubId)) throw new NotFound("Club not found.");
+    if (!isObjectId(clubId) || !canViewClub(actor, clubId)) throw new NotFound("Club not found.", "club_not_found");
     const club = await this.deps.clubs.findWithMembers(clubId);
-    if (!club) throw new NotFound("Club not found.");
+    if (!club) throw new NotFound("Club not found.", "club_not_found");
     return club;
   }
 }
@@ -65,15 +65,15 @@ export class CreateClub {
 export class UpdateClub {
   constructor(private readonly deps: Deps) {}
   async execute({ actor, clubId, input }: { actor: Actor; clubId: string; input: ClubInput }): Promise<Club> {
-    if (!isObjectId(clubId)) throw new NotFound("Club not found.");
-    if (!canManageClub(actor, clubId)) throw canViewClub(actor, clubId) ? new Forbidden() : new NotFound("Club not found.");
-    if (!(await this.deps.clubs.findById(clubId))) throw new NotFound("Club not found.");
+    if (!isObjectId(clubId)) throw new NotFound("Club not found.", "club_not_found");
+    if (!canManageClub(actor, clubId)) throw canViewClub(actor, clubId) ? new Forbidden() : new NotFound("Club not found.", "club_not_found");
+    if (!(await this.deps.clubs.findById(clubId))) throw new NotFound("Club not found.", "club_not_found");
     await this.deps.clubs.update(clubId, {
       ...(input.name !== undefined && { name: cleanName(input.name) }),
       ...(input.location !== undefined && { location: input.location?.trim() || null }),
     });
     const updated = await this.deps.clubs.findById(clubId);
-    if (!updated) throw new NotFound("Club not found.");
+    if (!updated) throw new NotFound("Club not found.", "club_not_found");
     return updated;
   }
 }
@@ -83,7 +83,7 @@ export class DeleteClub {
   constructor(private readonly deps: Pick<Deps, "clubs" | "users" | "imageCleanup">) {}
   async execute({ actor, clubId }: { actor: Actor; clubId: string }): Promise<void> {
     if (!isSystemAdmin(actor)) throw new Forbidden();
-    if (!isObjectId(clubId) || !(await this.deps.clubs.findById(clubId))) throw new NotFound("Club not found.");
+    if (!isObjectId(clubId) || !(await this.deps.clubs.findById(clubId))) throw new NotFound("Club not found.", "club_not_found");
     if ((await this.deps.clubs.countGames(clubId)) > 0) {
       throw new Conflict("This club has recorded games, so it can't be deleted.", "club_has_games");
     }
@@ -99,9 +99,9 @@ export class AssignUserToClub {
   async execute({ actor, userId, clubId }: { actor: Actor; userId: string; clubId: string | null }): Promise<void> {
     if (!isSystemAdmin(actor)) throw new Forbidden();
     const user = isObjectId(userId) ? await this.deps.users.findById(userId) : null;
-    if (!user) throw new NotFound("User not found.");
+    if (!user) throw new NotFound("User not found.", "user_not_found");
     if (clubId !== null && (!isObjectId(clubId) || !(await this.deps.clubs.findById(clubId)))) {
-      throw new NotFound("Club not found.");
+      throw new NotFound("Club not found.", "club_not_found");
     }
     const shape = accountShapeProblem(user.roles, clubId);
     if (shape) throw new BusinessRuleViolation(shape, "system_admin_no_club");

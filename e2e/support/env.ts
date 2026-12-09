@@ -8,12 +8,20 @@ const dbUrl = (() => {
 // Overridable when another local project already listens on 3100.
 const apiPort = Number(process.env.E2E_API_PORT ?? 3100);
 const webPort = 5180;
+// The production build behind `vite preview`, with its own API (the CSRF guard knows one origin per API). Plain http:
+// localhost is a secure context, so the service worker registers without a certificate the browser must trust.
+const pwaPort = 5181;
+const pwaApiPort = apiPort + 1;
 
 export const E2E = {
   apiPort,
   webPort,
   apiUrl: `http://127.0.0.1:${apiPort}`,
   webUrl: `https://localhost:${webPort}`,
+  pwaPort,
+  pwaApiPort,
+  pwaUrl: `http://localhost:${pwaPort}`,
+  pwaApiUrl: `http://127.0.0.1:${pwaApiPort}`,
   databaseUrl: dbUrl,
   password: "e2e-password",
   cronSecret: "e2e-cron-secret",

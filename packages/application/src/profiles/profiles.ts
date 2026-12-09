@@ -9,7 +9,7 @@ export class GetProfile {
   constructor(private readonly deps: { profiles: ProfileRepository }) {}
   async execute({ actor, userId }: { actor: Actor; userId: string }): Promise<PlayerProfile> {
     const profile = isObjectId(userId) ? await this.deps.profiles.findPlayer(userId) : null;
-    if (!profile) throw new NotFound("Profile not found.");
+    if (!profile) throw new NotFound("Profile not found.", "profile_not_found");
     return redact(actor, profile);
   }
 }
@@ -29,22 +29,22 @@ export class UpdateMyProfile {
     const changes: { -readonly [K in keyof ProfileChanges]: ProfileChanges[K] } = {};
     if (input.name !== undefined) {
       const name = input.name.trim();
-      if (name.length < 1 || name.length > 80) throw new BusinessRuleViolation("A name has 1 to 80 characters.");
+      if (name.length < 1 || name.length > 80) throw new BusinessRuleViolation("A name has 1 to 80 characters.", "invalid_name");
       changes.name = name;
     }
     if (input.birthday !== undefined) {
       const birthday = input.birthday ? new Date(input.birthday) : null;
-      if (birthday && Number.isNaN(birthday.getTime())) throw new BusinessRuleViolation("Enter a valid birthday.");
+      if (birthday && Number.isNaN(birthday.getTime())) throw new BusinessRuleViolation("Enter a valid birthday.", "invalid_birthday");
       changes.birthday = birthday;
     }
     if (input.sex !== undefined) changes.sex = input.sex || null;
     if (input.bio !== undefined) {
-      if ((input.bio?.length ?? 0) > 500) throw new BusinessRuleViolation("A bio has at most 500 characters.");
+      if ((input.bio?.length ?? 0) > 500) throw new BusinessRuleViolation("A bio has at most 500 characters.", "bio_too_long");
       changes.bio = input.bio?.trim() || null;
     }
     if (Object.keys(changes).length > 0) await this.deps.profiles.update(actor.userId, changes);
     const profile = await this.deps.profiles.findPlayer(actor.userId);
-    if (!profile) throw new NotFound("Profile not found.");
+    if (!profile) throw new NotFound("Profile not found.", "profile_not_found");
     return profile;
   }
 }

@@ -8,6 +8,8 @@ describe("badminton scores", () => {
     [30, 29, null],
     [11, 5, null],
     [21, 21, "scoreDraw"],
+    [0, 0, "scoreDraw"],
+    [30, 28, null],
     [21, 20, "scoreWinBy2"],
     [31, 29, "scoreMax30"],
     [-1, 21, "scoreNeg"],

@@ -31,7 +31,7 @@ function parseJson(raw: string | undefined, what: string): Record<string, unknow
   } catch {
     // fall through
   }
-  throw new BadRequest(`${what} must be a JSON object.`);
+  throw new BadRequest(`${what} must be a JSON object.`, "bad_json");
 }
 
 const listInput = (query: z.infer<typeof DataListQuerySchema>) => ({

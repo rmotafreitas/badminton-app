@@ -13,12 +13,18 @@ export interface NewGame {
 export type GameChanges = Partial<Pick<NewGame, "type" | "team1PlayerIds" | "team2PlayerIds" | "sets" | "playedAt">>;
 
 export interface GameRepository {
-  create(input: NewGame): Promise<Game>;
+  /** With an `id` (chosen by the client, so a repeated save is recognised); fails when that id is already taken. */
+  create(input: NewGame & { readonly id?: string }): Promise<Game>;
   findById(id: string): Promise<Game | null>;
   update(id: string, changes: GameChanges): Promise<Game>;
   delete(id: string): Promise<void>;
   /** Most recently played first. */
   listByClub(clubId: string, limit: number): Promise<Game[]>;
+  /**
+   * The club's games that could be the same game entered twice: entered since a moment, or played inside a window
+   * (a result saved offline reaches the server long after the other player entered it).
+   */
+  listNear(clubId: string, near: { readonly registeredSince: Date; readonly playedFrom: Date; readonly playedTo: Date }): Promise<Game[]>;
   /** Every game of the club, for a rating replay. */
   listAllByClub(clubId: string): Promise<Game[]>;
   listByPlayer(userId: string): Promise<Game[]>;

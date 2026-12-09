@@ -333,8 +333,9 @@ export function fakeGames(store: FakeStore): GameRepository {
   const involves = (g: Game, id: string) => g.team1PlayerIds.includes(id) || g.team2PlayerIds.includes(id);
   const newest = (a: Game, b: Game) => b.playedAt.getTime() - a.playedAt.getTime();
   return {
-    create: async (input: NewGame) => {
-      const game: Game = { ...input, id: nextId(), createdAt: store.clock.now() };
+    create: async (input: NewGame & { readonly id?: string }) => {
+      if (input.id && store.games.has(input.id)) throw new Error("duplicate key: Game._id");
+      const game: Game = { ...input, id: input.id ?? nextId(), createdAt: store.clock.now() };
       store.games.set(game.id, game);
       return game;
     },
@@ -348,6 +349,8 @@ export function fakeGames(store: FakeStore): GameRepository {
       store.games.delete(id);
     },
     listByClub: async (clubId, limit) => [...store.games.values()].filter((g) => g.clubId === clubId).sort(newest).slice(0, limit),
+    listNear: async (clubId, near) =>
+      [...store.games.values()].filter((g) => g.clubId === clubId && (g.createdAt >= near.registeredSince || (g.playedAt >= near.playedFrom && g.playedAt <= near.playedTo))),
     listAllByClub: async (clubId) => [...store.games.values()].filter((g) => g.clubId === clubId),
     listByPlayer: async (id) => [...store.games.values()].filter((g) => involves(g, id)).sort(newest),
     countForUser: async (id) => [...store.games.values()].filter((g) => involves(g, id) || g.registeredById === id).length,

@@ -30,7 +30,10 @@ export function createQueryClient({ onUnauthenticated }: { onUnauthenticated: ()
     mutationCache: new MutationCache({ onError }),
     defaultOptions: {
       queries: { retry: retryPolicy, retryDelay, staleTime: staleTime.shared, gcTime: 10 * 60_000, refetchOnWindowFocus: true },
-      mutations: { retry: false },
+      // Writes run even when the browser says "offline": the default would park them, spinner turning, until the
+      // connection returns. Run, they fail at once with a NetworkError the form can show, or (a new game) go to the
+      // outbox.
+      mutations: { retry: false, networkMode: "always" },
     },
   });
 }

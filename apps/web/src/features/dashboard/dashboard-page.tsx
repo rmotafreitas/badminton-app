@@ -4,19 +4,22 @@ import { Link } from "@tanstack/react-router";
 import { ArrowRightIcon, BarbellIcon, CalendarCheckIcon, ClockCounterClockwiseIcon, FireIcon, MapPinIcon, PlusIcon, RacquetIcon, RankingIcon, SwordIcon, TrophyIcon, UsersIcon } from "@phosphor-icons/react";
 import { type ReactNode, useMemo, useState } from "react";
 import { useAppContext } from "@/app/context";
-import { isStaff } from "@/features/auth";
+import { hasRole, isStaff } from "@/features/auth";
 import { clubQuery } from "@/features/clubs";
 import { InstallCard } from "@/features/install";
 import { RecapCard } from "@/features/recap";
-import { clubGamesQuery, FormDots, GameFormDialog, GameRow, myGamesQuery, playerStats } from "@/features/games";
+import { Movement, standingsQuery } from "@/features/standings";
+import { clubGamesQuery, FormDots, GameFormDialog, GameRow, myGamesQuery, PendingGames, playerStats, useRatingChanges } from "@/features/games";
 import { trainingReviewsQuery } from "@/features/training";
 import { Page, PageHeader } from "@/shared/components/page-header";
 import { Duotone, TitleIcon } from "@/shared/components/icons";
 import { PlayerAvatar } from "@/shared/components/player-avatar";
-import { isRanked, Rating } from "@/shared/components/rating";
+import { DisciplineToggle } from "@/shared/components/discipline-toggle";
+import { Rating } from "@/shared/components/rating";
 import { useDictionary, useLanguage } from "@/shared/i18n";
 import { fmt } from "@/shared/i18n/ui";
 import { localDay, startOfWeek } from "@/shared/lib/format";
+import { standings, useRankBy } from "@/shared/lib/ranking";
 import { cn } from "@/shared/lib/utils";
 import { Button } from "@/shared/ui/button";
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/shared/ui/card";
@@ -51,6 +54,8 @@ function RecentGames({ user, clubId, onRegister }: { user: SessionUser; clubId: 
   const dict = useDictionary().ui;
   const { api } = useAppContext();
   const games = useQuery(clubGamesQuery(api, clubId));
+  const myChanges = useRatingChanges(user.id, hasRole(user, "PLAYER"));
+  const changes = myChanges.size > 0 ? myChanges : undefined;
   return (
     <Card className="gap-2 lg:col-span-2">
       <CardHeader>
@@ -76,7 +81,7 @@ function RecentGames({ user, clubId, onRegister }: { user: SessionUser; clubId: 
         ) : games.data?.length ? (
           <div className="divide-y">
             {games.data.slice(0, 6).map((g) => (
-              <GameRow key={g.id} game={g} viewerId={user.id} />
+              <GameRow key={g.id} game={g} viewerId={user.id} changes={changes} />
             ))}
           </div>
         ) : (
@@ -104,11 +109,13 @@ function ClubCard({ clubId, viewerId }: { clubId: string; viewerId: string }) {
   const dict = useDictionary().ui;
   const { api } = useAppContext();
   const club = useQuery(clubQuery(api, clubId));
-  // Only players with a singles game are ranked: a 200 nobody has played for says nothing.
-  const top = useMemo(
-    () => (club.data?.members ?? []).filter((m) => isRanked(m.singlesGames)).sort((a, b) => b.eloSingles - a.eloSingles).slice(0, 5),
-    [club.data],
-  );
+  const members = club.data?.members ?? [];
+  const [rankBy, setRankBy] = useRankBy(members);
+  // How each place moved this month; the list itself never waits for it.
+  const moves = useQuery(standingsQuery(api, clubId));
+  const moved = useMemo(() => new Map((moves.data?.[rankBy] ?? []).map((row) => [row.player.id, row])), [moves.data, rankBy]);
+  // Only players with a game of that type are ranked: a 200 nobody has played for says nothing.
+  const top = useMemo(() => standings(club.data?.members ?? [], rankBy).filter((r) => r.rank !== null).slice(0, 5), [club.data, rankBy]);
   if (!club.data) return <Skeleton className="h-80 rounded-xl" />;
   return (
     <Card className="gap-0 overflow-hidden pt-0">
@@ -117,7 +124,7 @@ function ClubCard({ clubId, viewerId }: { clubId: string; viewerId: string }) {
       </div>
       <CardHeader className="pb-4">
         <div className="flex items-end gap-3">
-          <PlayerAvatar id={club.data.id} name={club.data.name} photoUrl={club.data.pictureUrl} className="-mt-8 size-16 rounded-xl ring-4 ring-card" />
+          <PlayerAvatar id={club.data.id} name={club.data.name} photoUrl={club.data.pictureUrl} size="full" className="-mt-8 size-16 rounded-xl ring-4 ring-card" />
           <div className="min-w-0 pt-3">
             <CardTitle className="truncate">{club.data.name}</CardTitle>
             <CardDescription className="flex items-center gap-3 text-xs">
@@ -134,12 +141,17 @@ function ClubCard({ clubId, viewerId }: { clubId: string; viewerId: string }) {
         </div>
       </CardHeader>
       <CardContent className="space-y-2">
-        <p className="flex items-center gap-1.5 text-xs font-medium tracking-wide text-muted-foreground uppercase">
-          <RankingIcon weight="duotone" className="size-4 text-primary" /> {dict.dashboard.topPlayers}
-        </p>
-        {top.length === 0 && <p className="px-2 py-1.5 text-sm text-muted-foreground">{dict.dashboard.noRankedPlayers}</p>}
+        <div className="flex items-center justify-between gap-2">
+          <p className="flex items-center gap-1.5 text-xs font-medium tracking-wide text-muted-foreground uppercase">
+            <RankingIcon weight="duotone" className="size-4 text-primary" /> {dict.dashboard.topPlayers}
+          </p>
+          <DisciplineToggle value={rankBy} onChange={setRankBy} />
+        </div>
+        {top.length === 0 && (
+          <p className="px-2 py-1.5 text-sm text-muted-foreground">{rankBy === "singles" ? dict.dashboard.noRankedPlayers : dict.dashboard.noRankedDoubles}</p>
+        )}
         <ol className="space-y-1">
-          {top.map((m, i) => (
+          {top.map(({ member: m }, i) => (
             <li key={m.id}>
               <Link
                 to="/profile/$userId"
@@ -149,14 +161,20 @@ function ClubCard({ clubId, viewerId }: { clubId: string; viewerId: string }) {
                 <span className={cn("tabular w-4 text-center text-xs font-semibold text-muted-foreground", i === 0 && "text-gold-foreground dark:text-gold")}>{i + 1}</span>
                 <PlayerAvatar id={m.id} name={m.name} photoUrl={m.photoUrl} className="size-7" />
                 <span className="flex-1 truncate">{m.name || m.email}</span>
-                <span className="tabular font-semibold">{Math.round(m.eloSingles)}</span>
+                {moved.has(m.id) && <Movement row={moved.get(m.id)!} />}
+                <span className="tabular font-semibold">{Math.round(rankBy === "singles" ? m.eloSingles : m.eloDoubles)}</span>
               </Link>
             </li>
           ))}
         </ol>
-        <Button variant="outline" size="sm" className="mt-2 w-full" asChild>
-          <Link to="/users">{dict.nav.members}</Link>
-        </Button>
+        <div className="mt-2 grid grid-cols-2 gap-2">
+          <Button variant="outline" size="sm" asChild>
+            <Link to="/standings">{dict.standings.seeAll}</Link>
+          </Button>
+          <Button variant="outline" size="sm" asChild>
+            <Link to="/users">{dict.nav.members}</Link>
+          </Button>
+        </div>
       </CardContent>
     </Card>
   );
@@ -255,6 +273,8 @@ export function DashboardPage({ user }: { user: SessionUser }) {
           icon={<FireIcon />}
         />
       </div>
+
+      <PendingGames user={user} />
 
       {user.clubId ? (
         <div className="grid gap-4 lg:grid-cols-3">

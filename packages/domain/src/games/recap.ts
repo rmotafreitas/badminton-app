@@ -2,7 +2,7 @@ import { DEFAULT_RATING } from "@/identity/user";
 import { type BadgeId, playerBadges } from "./badges";
 import type { Game, GameType } from "./game";
 import { gameOutcome } from "./game";
-import { applyGame, chronological, type RatingChange, type Ratings } from "./rating";
+import { applyGame, chronological, type RatingChange, type Ratings, UPSET_GAP } from "./rating";
 
 /**
  * Recaps: a player's month or year, like a "Wrapped". Worked out from the games on request (never stored), in the
@@ -183,7 +183,6 @@ export interface ClubRank {
   readonly change: number | null;
 }
 
-const UPSET_GAP = 50;
 const SPECIALIST_SHARE = 0.85;
 const TIME_SHARE = 0.6;
 

@@ -9,6 +9,7 @@ import { Page, PageHeader } from "@/shared/components/page-header";
 import { PlayerAvatar } from "@/shared/components/player-avatar";
 import { ResponsiveSheet } from "@/shared/components/responsive-sheet";
 import { useDictionary, useLanguage } from "@/shared/i18n";
+import { useErrorMessage } from "@/shared/i18n/errors";
 import { fmt } from "@/shared/i18n/ui";
 import { normalizeSearch } from "@/shared/lib/search";
 import { cn } from "@/shared/lib/utils";
@@ -72,6 +73,7 @@ function StatusBadge({ registration }: { registration: Registration | null }) {
 /** One member's registration from the club's side: their form, the signed paper, approval, notes. */
 function MemberSheet({ row, clubId, storageConfigured, onClose }: { row: Row; clubId: string; storageConfigured: boolean; onClose: () => void }) {
   const dict = useDictionary().ui;
+  const say = useErrorMessage();
   const t = dict.registration;
   const { api, queryClient } = useAppContext();
   const sheet = useQuery(memberRegistrationQuery(api, row.member.id));
@@ -97,7 +99,7 @@ function MemberSheet({ row, clubId, storageConfigured, onClose }: { row: Row; cl
       remember(r);
       toast.success(t.updated);
     },
-    onError: (e) => toast.error(e.message),
+    onError: (e) => toast.error(say(e)),
   });
   const upload = useMutation({
     mutationFn: (file: File) => uploadSignedFile(api, registration!.id, file),
@@ -105,9 +107,9 @@ function MemberSheet({ row, clubId, storageConfigured, onClose }: { row: Row; cl
       remember(r);
       toast.success(t.uploaded);
     },
-    onError: (e) => toast.error(e.message),
+    onError: (e) => toast.error(say(e)),
   });
-  const removeScan = useMutation({ mutationFn: () => removeSignedFile(api, registration!.id), onSuccess: remember, onError: (e) => toast.error(e.message) });
+  const removeScan = useMutation({ mutationFn: () => removeSignedFile(api, registration!.id), onSuccess: remember, onError: (e) => toast.error(say(e)) });
   const remove = useMutation({
     mutationFn: () => deleteRegistration(api, registration!.id),
     onSuccess: () => {
@@ -115,7 +117,7 @@ function MemberSheet({ row, clubId, storageConfigured, onClose }: { row: Row; cl
       toast.success(t.deleted);
       onClose();
     },
-    onError: (e) => toast.error(e.message),
+    onError: (e) => toast.error(say(e)),
   });
   const openScan = async () => {
     // Open the tab inside the tap (popup blockers), then point it at the short-lived link.
@@ -126,7 +128,7 @@ function MemberSheet({ row, clubId, storageConfigured, onClose }: { row: Row; cl
       else window.location.href = url;
     } catch (e) {
       tab?.close();
-      toast.error((e as Error).message);
+      toast.error(say(e));
     }
   };
 
@@ -254,6 +256,7 @@ function MemberSheet({ row, clubId, storageConfigured, onClose }: { row: Row; cl
 /** The club's form text: season, fee, declaration, footer. */
 function FormSettingsSheet({ clubId, onClose }: { clubId: string; onClose: () => void }) {
   const dict = useDictionary().ui;
+  const say = useErrorMessage();
   const t = dict.registration;
   const { api, queryClient } = useAppContext();
   const current = useQuery(registrationFormQuery(api, clubId));
@@ -313,7 +316,7 @@ function FormSettingsSheet({ clubId, onClose }: { clubId: string; onClose: () =>
             <FieldLabel htmlFor="form-footer">{t.footer}</FieldLabel>
             <Textarea id="form-footer" rows={3} value={value.footer} maxLength={600} onChange={(e) => setForm({ ...value, footer: e.target.value })} />
           </Field>
-          {save.error && <p className="text-sm text-destructive">{save.error.message}</p>}
+          {save.error && <p className="text-sm text-destructive">{say(save.error)}</p>}
         </form>
       ) : (
         <Skeleton className="h-80" />

@@ -19,7 +19,7 @@ import {
   UsersIcon,
 } from "@phosphor-icons/react";
 import { type CSSProperties, forwardRef, type ReactNode, useLayoutEffect, useRef, useState } from "react";
-import logoUrl from "/images/logo.png";
+import logoUrl from "@/assets/logo-256.webp";
 import { BADGE_ICONS } from "@/features/games";
 import { Duotone } from "@/shared/components/icons";
 import type { useDictionary } from "@/shared/i18n";

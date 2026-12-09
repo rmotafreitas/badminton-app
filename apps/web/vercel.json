@@ -37,6 +37,13 @@
       "continue": true
     },
     {
+      "src": "/(fonts|splash)/(.*)",
+      "headers": {
+        "cache-control": "public, max-age=604800"
+      },
+      "continue": true
+    },
+    {
       "src": "/sw.js",
       "headers": {
         "cache-control": "no-cache"
@@ -47,7 +54,7 @@
       "handle": "filesystem"
     },
     {
-      "src": "/models/(.*)",
+      "src": "/(models|assets)/(.*)",
       "status": 404
     },
     {

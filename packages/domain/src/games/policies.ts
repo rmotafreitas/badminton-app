@@ -1,5 +1,6 @@
 import type { Role } from "@/identity/user";
 import { type Actor, isClubStaff, isSameClub, isSystemAdmin } from "@/shared/actor";
+import type { Problem } from "@/shared/errors";
 import { type Game, playsIn } from "./game";
 
 /**
@@ -19,11 +20,11 @@ export const canChangeGame = canViewGame;
  * Registering: admins anywhere; staff for their own club; a player only for their own club and only a game they
  * played in.
  */
-export function registerGameProblem(actor: Actor, clubId: string, playerIds: readonly string[]): string | null {
+export function registerGameProblem(actor: Actor, clubId: string, playerIds: readonly string[]): Problem | null {
   if (isSystemAdmin(actor)) return null;
-  if (!isSameClub(actor, clubId)) return "You can only register games for your own club.";
+  if (!isSameClub(actor, clubId)) return { code: "other_club_game", message: "You can only register games for your own club." };
   if (isClubStaff(actor)) return null;
-  if (!playerIds.includes(actor.userId)) return "Players can only register games they played in.";
+  if (!playerIds.includes(actor.userId)) return { code: "not_your_game", message: "Players can only register games they played in." };
   return null;
 }
 
@@ -31,9 +32,9 @@ export function registerGameProblem(actor: Actor, clubId: string, playerIds: rea
  * Who can be on a game's teams: members of the game's club, and never a system admin (they run the platform, they
  * don't play). Returns the problem, or null.
  */
-export function playersProblem(clubId: string, players: readonly { readonly clubId: string | null; readonly roles: readonly Role[] }[]): string | null {
-  if (players.some((p) => p.roles.includes("SYSTEM_ADMIN"))) return "System admins don't play games.";
-  if (players.some((p) => p.clubId !== clubId)) return "Players must be members of the game's club.";
+export function playersProblem(clubId: string, players: readonly { readonly clubId: string | null; readonly roles: readonly Role[] }[]): Problem | null {
+  if (players.some((p) => p.roles.includes("SYSTEM_ADMIN"))) return { code: "system_admin_player", message: "System admins don't play games." };
+  if (players.some((p) => p.clubId !== clubId)) return { code: "player_not_in_club", message: "Players must be members of the game's club." };
   return null;
 }
 

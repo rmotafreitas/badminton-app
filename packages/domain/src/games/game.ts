@@ -75,3 +75,49 @@ export function lineupProblem(lineup: GameLineup): string | null {
   }
   return null;
 }
+
+export type SetScoreProblem = "draw" | "max30" | "winBy2" | "tooLow";
+
+const SET_SCORE_MESSAGES: Record<SetScoreProblem, string> = {
+  draw: "A set needs a winner.",
+  max30: "A set never goes past 30 points.",
+  winBy2: "A set is won by two points (or 30–29).",
+  tooLow: "A set is played to at least 5 points.",
+};
+
+/**
+ * Badminton's rules for one set, whatever it was played to (7, 11, 15, 21): someone wins, by two points, and
+ * nobody passes 30 (30–29 ends it). The web form checks the same thing before sending.
+ */
+export function setScoreProblem(a: number, b: number): SetScoreProblem | null {
+  if (a > 30 || b > 30) return "max30";
+  if (a === b) return "draw";
+  const winner = Math.max(a, b);
+  const loser = Math.min(a, b);
+  if (winner === 30 && loser >= 28) return null;
+  if (winner - loser < 2) return "winBy2";
+  if (winner < 5) return "tooLow";
+  return null;
+}
+
+/** The first set that breaks the rules, with a message that can be shown, or null. Checked when scores are written. */
+export function scoreProblem(sets: readonly GameSet[]): { readonly code: `score_${SetScoreProblem}`; readonly message: string } | null {
+  for (const set of sets) {
+    const problem = setScoreProblem(set.team1Score, set.team2Score);
+    if (problem) return { code: `score_${problem}`, message: SET_SCORE_MESSAGES[problem] };
+  }
+  return null;
+}
+
+/**
+ * The same result entered twice: same type, the same people on each side (either way round) and the same set
+ * scores. Two players both registering the game they just played is the usual cause.
+ */
+export function sameResult(a: GameLineup, b: GameLineup): boolean {
+  if (a.type !== b.type || a.sets.length !== b.sets.length) return false;
+  const key = (ids: readonly string[]) => [...ids].sort().join(",");
+  const sets = (lineup: GameLineup, flip: boolean) => lineup.sets.map((s) => (flip ? `${s.team2Score}-${s.team1Score}` : `${s.team1Score}-${s.team2Score}`)).join(",");
+  const straight = key(a.team1PlayerIds) === key(b.team1PlayerIds) && key(a.team2PlayerIds) === key(b.team2PlayerIds);
+  const mirrored = key(a.team1PlayerIds) === key(b.team2PlayerIds) && key(a.team2PlayerIds) === key(b.team1PlayerIds);
+  return (straight && sets(a, false) === sets(b, false)) || (mirrored && sets(a, false) === sets(b, true));
+}

@@ -4,6 +4,8 @@
  */
 export abstract class DomainError extends Error {
   abstract readonly code: string;
+  /** Facts the client needs to act on the error (ids, never prose). Sent with the response. */
+  readonly details?: Readonly<Record<string, string>>;
   constructor(message: string) {
     super(message);
     this.name = new.target.name;
@@ -30,24 +32,32 @@ export class Unauthenticated extends DomainError {
 
 /** Signed in, but not allowed (403). Use NotFound when even the resource's existence is private. */
 export class Forbidden extends DomainError {
-  readonly code = "forbidden";
-  constructor(message = "You don't have access to this.") {
+  readonly code: string;
+  constructor(message = "You don't have access to this.", code = "forbidden") {
     super(message);
+    this.code = code;
   }
 }
 
+/**
+ * `code` names what is missing (`game_not_found`), so the app can say it in the person's language. It never tells
+ * "doesn't exist" from "not yours to see": both answer the same code.
+ */
 export class NotFound extends DomainError {
-  readonly code = "not_found";
-  constructor(message = "Not found.") {
+  readonly code: string;
+  constructor(message = "Not found.", code = "not_found") {
     super(message);
+    this.code = code;
   }
 }
 
 export class Conflict extends DomainError {
   readonly code: string;
-  constructor(message = "This conflicts with the current state.", code = "conflict") {
+  override readonly details?: Readonly<Record<string, string>>;
+  constructor(message = "This conflicts with the current state.", code = "conflict", details?: Readonly<Record<string, string>>) {
     super(message);
     this.code = code;
+    this.details = details;
   }
 }
 
@@ -63,6 +73,12 @@ export class BusinessRuleViolation extends DomainError {
 /** Storage quota or payload limits (413). */
 export class QuotaExceeded extends DomainError {
   readonly code = "quota_exceeded";
+}
+
+/** A rule that failed, as a stable code for the client and an English sentence for logs and the English UI. */
+export interface Problem {
+  readonly code: string;
+  readonly message: string;
 }
 
 export class RateLimited extends DomainError {

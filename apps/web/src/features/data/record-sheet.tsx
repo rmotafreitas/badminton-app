@@ -9,6 +9,7 @@ import { useReportImageFailures } from "@/shared/components/image-field";
 import { useSessionUser } from "@/features/auth";
 import { ResponsiveSheet } from "@/shared/components/responsive-sheet";
 import { useDictionary } from "@/shared/i18n";
+import { useErrorMessage } from "@/shared/i18n/errors";
 import { fmt } from "@/shared/i18n/ui";
 import {
   AlertDialog,
@@ -91,6 +92,7 @@ export function RecordSheet({
   onOpenChange: (open: boolean) => void;
 }) {
   const dict = useDictionary().ui;
+  const say = useErrorMessage();
   const label = useLabel();
   const rowTitle = useRowTitle();
   const { api, queryClient } = useAppContext();
@@ -164,7 +166,7 @@ export function RecordSheet({
       toast.success(dict.data.deleted);
       onOpenChange(false);
     },
-    onError: (e) => toast.error(e.message),
+    onError: (e) => toast.error(say(e)),
   });
 
   const title = creating ? fmt(dict.data.newTitle, { table: label(table.label) }) : row ? rowTitle(current, row, refs) : "";
@@ -217,7 +219,7 @@ export function RecordSheet({
               formId={formId}
               onSubmit={() => save.mutate()}
             />
-            {save.error && <p className="text-sm text-destructive">{save.error.message}</p>}
+            {save.error && <p className="text-sm text-destructive">{say(save.error)}</p>}
           </div>
         ) : row ? (
           <>

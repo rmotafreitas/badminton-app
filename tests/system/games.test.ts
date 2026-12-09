@@ -94,7 +94,7 @@ describe("registering games", () => {
     const { club, a, b, coach, otherCoach, admin } = club4(api);
     expect((await api.as(coach).games.post(singles(club.id, a.id, b.id))).status).toBe(200);
     expect((await api.as(otherCoach).games.post(singles(club.id, a.id, b.id))).status).toBe(403);
-    expect((await api.as(admin).games.post(singles(club.id, a.id, b.id))).status).toBe(200);
+    expect((await api.as(admin).games.post(singles(club.id, b.id, a.id))).status).toBe(200);
   });
 
   it("rejects impossible lineups", async () => {
@@ -110,6 +110,106 @@ describe("registering games", () => {
     const api = testApi();
     const { club, a } = club4(api);
     expect((await api.as(a).games.post(singles(club.id, a.id, "0000000000000000000000ff"))).status).toBe(422);
+  });
+});
+
+describe("saving a game twice", () => {
+  const id = "aaaaaaaaaaaaaaaaaaaaaaaa";
+
+  it("the same save sent again returns the stored game and moves no rating a second time", async () => {
+    const api = testApi();
+    const { club, a, b } = club4(api);
+    const first = await api.as(a).games.post({ ...singles(club.id, a.id, b.id), id });
+    expect(first.data?.id).toBe(id);
+    const again = await api.as(a).games.post({ ...singles(club.id, a.id, b.id), id });
+    expect(again.status).toBe(200);
+    expect(again.data).toEqual(first.data!);
+    expect(api.store.games.size).toBe(1);
+    expect(api.store.users.get(a.id)!.eloSingles).toBe(216);
+  });
+
+  it("someone else's game id is refused, without showing the game", async () => {
+    const api = testApi();
+    const { club, a, b, c, d } = club4(api);
+    await api.as(a).games.post({ ...singles(club.id, a.id, b.id), id });
+    const res = await api.as(c).games.post({ ...singles(club.id, c.id, d.id), id });
+    expect(res.status).toBe(409);
+    expect(res.error?.value).toMatchObject({ code: "game_id_taken" });
+    expect(api.store.games.size).toBe(1);
+  });
+
+  it("two copies of the same save racing each other store one game", async () => {
+    const api = testApi();
+    const { club, a, b } = club4(api);
+    const [one, two] = await Promise.all([1, 2].map(() => api.as(a).games.post({ ...singles(club.id, a.id, b.id), id })));
+    expect([one!.status, two!.status]).toEqual([200, 200]);
+    expect(api.store.games.size).toBe(1);
+    expect(api.store.users.get(a.id)!.eloSingles).toBe(216);
+  });
+
+  it("the other player entering the same result minutes later is told it's already there", async () => {
+    const api = testApi();
+    const { club, a, b } = club4(api);
+    const first = (await api.as(a).games.post(singles(club.id, a.id, b.id))).data!;
+    api.clock.advance(3 * 60_000);
+    // Bea types it from her side: herself first, the score mirrored.
+    const hers = singles(club.id, b.id, a.id, [{ team1Score: 15, team2Score: 21 }]);
+    const res = await api.as(b).games.post(hers);
+    expect(res.status).toBe(409);
+    expect(res.error?.value).toMatchObject({ code: "duplicate_game", details: { gameId: first.id } });
+    expect(api.store.games.size).toBe(1);
+    expect(api.store.users.get(b.id)!.eloSingles).toBe(184);
+  });
+
+  it("'save anyway' stores a second game; a different score or a later time is never questioned", async () => {
+    const api = testApi();
+    const { club, a, b } = club4(api);
+    await api.as(a).games.post(singles(club.id, a.id, b.id));
+    expect((await api.as(a).games.post({ ...singles(club.id, a.id, b.id), confirmDuplicate: true })).status).toBe(200);
+    expect((await api.as(a).games.post(singles(club.id, a.id, b.id, [{ team1Score: 21, team2Score: 17 }]))).status).toBe(200);
+    api.clock.advance(16 * 60_000);
+    expect((await api.as(a).games.post(singles(club.id, a.id, b.id))).status).toBe(200);
+    expect(api.store.games.size).toBe(4);
+  });
+});
+
+describe("score rules on the server", () => {
+  it("refuses sets nobody could have played, with a code per rule", async () => {
+    const api = testApi();
+    const { club, a, b } = club4(api);
+    const post = (sets: { team1Score: number; team2Score: number }[]) => api.as(a).games.post(singles(club.id, a.id, b.id, sets));
+    const code = async (sets: { team1Score: number; team2Score: number }[]) => {
+      const res = await post(sets);
+      return [res.status, (res.error?.value as { code?: string } | undefined)?.code];
+    };
+    expect(await code([{ team1Score: 21, team2Score: 21 }])).toEqual([422, "score_draw"]);
+    expect(await code([{ team1Score: 0, team2Score: 0 }])).toEqual([422, "score_draw"]);
+    expect(await code([{ team1Score: 21, team2Score: 20 }])).toEqual([422, "score_winBy2"]);
+    expect(await code([{ team1Score: 31, team2Score: 29 }])).toEqual([422, "score_max30"]);
+    expect(await code([{ team1Score: 3, team2Score: 1 }])).toEqual([422, "score_tooLow"]);
+    const quick = await api.as(a).games.post({ clubId: club.id, type: "SINGLES", team1PlayerIds: [a.id], team2PlayerIds: [b.id], team1Points: 21, team2Points: 20 });
+    expect(quick.status).toBe(422);
+    expect(api.store.games.size).toBe(0);
+    expect((await post([{ team1Score: 30, team2Score: 29 }])).status).toBe(200);
+  });
+
+  it("an edit checks the scores it writes; an old game with an odd score can still have its date fixed", async () => {
+    const api = testApi();
+    const { club, a, b } = club4(api);
+    const game = (await api.as(a).games.post(singles(club.id, a.id, b.id))).data!;
+    expect((await api.as(a).games({ id: game.id }).patch({ sets: [{ team1Score: 21, team2Score: 20 }] })).status).toBe(422);
+    // A score stored before the server checked.
+    api.store.games.set(game.id, { ...api.store.games.get(game.id)!, sets: [{ team1Score: 10, team2Score: 10 }] });
+    expect((await api.as(a).games({ id: game.id }).patch({ playedAt: "2026-01-05T10:00:00.000Z" })).status).toBe(200);
+  });
+
+  it("two sets shared one each is a draw: nobody's rating moves between equal players", async () => {
+    const api = testApi();
+    const { club, a, b } = club4(api);
+    const res = await api.as(a).games.post(singles(club.id, a.id, b.id, [{ team1Score: 21, team2Score: 15 }, { team1Score: 15, team2Score: 21 }]));
+    expect(res.data).toMatchObject({ winner: null, team1SetsWon: 1, team2SetsWon: 1 });
+    expect(api.store.users.get(a.id)!.eloSingles).toBe(200);
+    expect(api.store.users.get(b.id)!.eloSingles).toBe(200);
   });
 });
 
@@ -158,7 +258,7 @@ describe("changing games", () => {
     const { club, a, b } = club4(api);
     const first = (await api.as(a).games.post(singles(club.id, a.id, b.id))).data!;
     api.clock.advance(60_000);
-    await api.as(a).games.post(singles(club.id, a.id, b.id));
+    await api.as(a).games.post(singles(club.id, a.id, b.id, [{ team1Score: 21, team2Score: 12 }]));
     // Flip the first result: a and b now have one win each.
     const res = await api.as(a).games({ id: first.id }).patch({ sets: [{ team1Score: 10, team2Score: 21 }] });
     expect(res.status).toBe(200);
@@ -198,6 +298,116 @@ describe("rating history", () => {
     await api.as(c).games.post(singles(club.id, c.id, a.id));
     const history = (await api.as(b).games.ratings({ playerId: a.id }).get()).data!;
     expect(history.singles.map((p) => p.rating)).toEqual([216, api.store.users.get(a.id)!.eloSingles]);
+    expect(history.singles.map((p) => p.outcome)).toEqual(["W", "L"]);
+    expect(history.singles[0]!.change).toBe(16);
+    expect(history.singles[1]!.change).toBe(api.store.users.get(a.id)!.eloSingles - 216);
     expect(history.doubles).toEqual([]);
   });
+
+  it("a game's rating changes: for whoever may open the game, nobody else", async () => {
+    const api = testApi();
+    const { club, a, b, c, coach, outsider } = club4(api);
+    const game = (await api.as(a).games.post(singles(club.id, a.id, b.id))).data!;
+    const res = await api.as(b).games({ id: game.id }).ratings.get();
+    expect(res.status).toBe(200);
+    expect(res.data).toEqual({
+      players: [{ playerId: a.id, before: 200, after: 216 }, { playerId: b.id, before: 200, after: 184 }],
+      team1WinChance: 0.5,
+      upset: false,
+    });
+    expect((await api.as(coach).games({ id: game.id }).ratings.get()).status).toBe(200);
+    expect((await api.as(c).games({ id: game.id }).ratings.get()).status).toBe(404);
+    expect((await api.as(outsider).games({ id: game.id }).ratings.get()).status).toBe(404);
+  });
 });
+
+describe("club standings", () => {
+  const DAY = 24 * 60 * 60_000;
+
+  it("ranks who has played, and says where each stood 30 days ago", async () => {
+    const api = testApi();
+    const { club, a, b, c, d } = club4(api);
+    // Long ago: Bea beats Ana. Ranking then: Bea 1st, Ana 2nd.
+    await api.as(a).games.post(singles(club.id, b.id, a.id));
+    api.clock.advance(40 * DAY);
+    // This month: Ana beats Bea twice and Carlos plays his first game (a loss to Ana).
+    await api.as(a).games.post(singles(club.id, a.id, b.id));
+    api.clock.advance(DAY);
+    await api.as(a).games.post(singles(club.id, a.id, b.id, [{ team1Score: 21, team2Score: 12 }]));
+    api.clock.advance(DAY);
+    await api.as(a).games.post(singles(club.id, a.id, c.id));
+
+    const res = await api.as(d).games.club({ clubId: club.id }).standings.get();
+    expect(res.status).toBe(200);
+    const { singles: table, doubles, periodDays } = res.data!;
+    expect(periodDays).toBe(30);
+    expect(doubles).toEqual([]);
+    expect(table.map((row) => [row.player.name, row.rank, row.previousRank])).toEqual([
+      ["Ana", 1, 2],
+      // One loss to the leader costs less than two: Carlos enters the table above Bea.
+      ["Carlos", 2, null],
+      ["Bea", 3, 1],
+    ]);
+    const ana = table[0]!;
+    expect(ana).toMatchObject({ rating: api.store.users.get(a.id)!.eloSingles, previousRating: 184, games: 4, wins: 3, losses: 1, draws: 0, recentGames: 3 });
+    expect(table[1]).toMatchObject({ previousRating: 200, games: 1, recentGames: 1 });
+    // Duarte never played: he isn't ranked. Same places as the roster's ratings give.
+    expect(table.some((row) => row.player.id === d.id)).toBe(false);
+  });
+
+  it("a quiet month: nobody moved", async () => {
+    const api = testApi();
+    const { club, a, b } = club4(api);
+    await api.as(a).games.post(singles(club.id, a.id, b.id));
+    api.clock.advance(45 * DAY);
+    const { singles: table } = (await api.as(a).games.club({ clubId: club.id }).standings.get()).data!;
+    expect(table.map((row) => [row.rank, row.previousRank, row.rating - row.previousRating, row.recentGames])).toEqual([
+      [1, 1, 0, 0],
+      [2, 2, 0, 0],
+    ]);
+  });
+
+  it("someone who left the club holds no place; another club's people can't see the table", async () => {
+    const api = testApi();
+    const { club, a, b, c, outsider, coach, admin } = club4(api);
+    await api.as(a).games.post(singles(club.id, a.id, b.id));
+    api.clock.advance(60_000);
+    await api.as(c).games.post(singles(club.id, c.id, b.id));
+    api.store.users.set(a.id, { ...api.store.users.get(a.id)!, clubId: null });
+    const { singles: table } = (await api.as(coach).games.club({ clubId: club.id }).standings.get()).data!;
+    expect(table.map((row) => [row.player.name, row.rank])).toEqual([["Carlos", 1], ["Bea", 2]]);
+    expect((await api.as(admin).games.club({ clubId: club.id }).standings.get()).status).toBe(200);
+    expect((await api.as(outsider).games.club({ clubId: club.id }).standings.get()).status).toBe(404);
+  });
+});
+
+describe("a game that arrives late", () => {
+  it("saved offline and sent after later games: ratings end where a replay in playing order puts them", async () => {
+    const api = testApi();
+    const { club, a, b, c } = club4(api);
+    const early = new Date(api.clock.now().getTime() - 2 * 60 * 60_000).toISOString();
+    await api.as(a).games.post(singles(club.id, a.id, b.id));
+    // Played two hours before that one, entered now.
+    await api.as(c).games.post({ ...singles(club.id, c.id, a.id), playedAt: early });
+    const history = (await api.as(a).games.ratings({ playerId: a.id }).get()).data!;
+    expect(history.singles.map((p) => p.outcome)).toEqual(["L", "W"]);
+    expect(api.store.users.get(a.id)!.eloSingles).toBe(history.singles.at(-1)!.rating);
+    expect(api.store.users.get(c.id)!.eloSingles).toBe(216);
+  });
+
+  it("the same result, said to be played at the same time, is the same game however late it is entered", async () => {
+    const api = testApi();
+    const { club, a, b } = club4(api);
+    const playedAt = api.clock.now().toISOString();
+    const first = (await api.as(a).games.post({ ...singles(club.id, a.id, b.id), playedAt })).data!;
+    // Bea's phone was offline: her copy reaches the server three hours later.
+    api.clock.advance(3 * 60 * 60_000);
+    const late = await api.as(b).games.post({ ...singles(club.id, a.id, b.id), playedAt });
+    expect(late.status).toBe(409);
+    expect(late.error?.value).toMatchObject({ code: "duplicate_game", details: { gameId: first.id } });
+    // A different game three hours later is not.
+    const next = await api.as(b).games.post(singles(club.id, a.id, b.id));
+    expect(next.status).toBe(200);
+  });
+});
+

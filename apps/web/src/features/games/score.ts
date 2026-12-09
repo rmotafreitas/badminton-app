@@ -2,15 +2,15 @@
  * Validate a badminton score according to standard rules.
  * Returns null if valid, or an i18n error key if invalid.
  *
- * Rules: win by 2, hard cap at 30 (30-29 is valid), minimum score 7.
+ * Rules: someone wins, by 2, hard cap at 30 (30-29 is valid), and the winner has at least 5 points.
  * Does NOT enforce a specific target (7/11/15/21) — auto-detects.
+ * The server checks the same rules (`setScoreProblem` in the domain) and answers `score_*` codes.
  */
 export type ScoreError = "scoreDraw" | "scoreNeg" | "scoreMax30" | "scoreWinBy2" | "scoreTooLow";
 
 export function checkScore(a: number, b: number): ScoreError | null {
   if (a < 0 || b < 0) return "scoreNeg";
   if (a > 30 || b > 30) return "scoreMax30";
-  if (a === 0 && b === 0) return null; // not entered yet
   if (a === b) return "scoreDraw";
 
   const winner = Math.max(a, b);

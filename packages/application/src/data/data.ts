@@ -162,7 +162,7 @@ export interface TableView {
 function resolve(actor: Actor, key: string) {
   const def = tableDef(key);
   const access = def ? accessFor(def, actor.roles, actor.clubId) : null;
-  if (!def || !access) throw new NotFound("Table not found.");
+  if (!def || !access) throw new NotFound("Table not found.", "table_not_found");
   return { def, access };
 }
 

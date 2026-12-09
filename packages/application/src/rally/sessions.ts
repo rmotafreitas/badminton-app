@@ -39,7 +39,7 @@ export class RallyAccessPolicy {
 
   async load(id: string): Promise<RallySession> {
     const session = isObjectId(id) ? await this.deps.sessions.findById(id) : null;
-    if (!session) throw new NotFound("Session not found.");
+    if (!session) throw new NotFound("Session not found.", "session_not_found");
     return session;
   }
 
@@ -52,7 +52,7 @@ export class RallyAccessPolicy {
   async view(id: string, actor: Actor): Promise<ViewedSession> {
     const session = await this.load(id);
     const access = await this.accessFor(session, actor);
-    if (access === "none") throw new NotFound("Session not found.");
+    if (access === "none") throw new NotFound("Session not found.", "session_not_found");
     return { session, access };
   }
 
@@ -60,8 +60,8 @@ export class RallyAccessPolicy {
   async owned(id: string, actor: Actor): Promise<RallySession> {
     const session = await this.load(id);
     if (session.ownerId === actor.userId) return session;
-    if ((await this.accessFor(session, actor)) === "none") throw new NotFound("Session not found.");
-    throw new Forbidden("Only the person who recorded this session can do this.");
+    if ((await this.accessFor(session, actor)) === "none") throw new NotFound("Session not found.", "session_not_found");
+    throw new Forbidden("Only the person who recorded this session can do this.", "not_recorder");
   }
 }
 
@@ -83,9 +83,9 @@ export class CreateRallySession extends RallyUseCase {
     input: { clientId: string; title?: string | null; recordedAt: string; durationS: number; gameId?: string | null; trainingDate?: string | null };
   }): Promise<RallySession> {
     if (!/^[A-Za-z0-9_-]{8,64}$/.test(input.clientId)) throw new BusinessRuleViolation("Invalid clientId.");
-    if (!(input.durationS > 0) || input.durationS > 6 * 3600) throw new BusinessRuleViolation("Invalid duration.");
+    if (!(input.durationS > 0) || input.durationS > 6 * 3600) throw new BusinessRuleViolation("Invalid duration.", "invalid_session");
     const recordedAt = new Date(input.recordedAt);
-    if (Number.isNaN(recordedAt.getTime())) throw new BusinessRuleViolation("Invalid recordedAt.");
+    if (Number.isNaN(recordedAt.getTime())) throw new BusinessRuleViolation("Invalid recordedAt.", "invalid_session");
     const existing = await this.deps.sessions.findByClientId(actor.userId, input.clientId);
     if (existing) return existing;
     return this.deps.sessions.create({
@@ -143,12 +143,12 @@ export class UpdateRallySession extends RallyUseCase {
     if (input.title !== undefined) patch.title = input.title?.slice(0, 120) ?? null;
     if (input.format !== undefined) patch.format = input.format;
     if (input.gameId !== undefined) {
-      if (input.gameId !== null && !isObjectId(input.gameId)) throw new BusinessRuleViolation("Invalid gameId.");
+      if (input.gameId !== null && !isObjectId(input.gameId)) throw new BusinessRuleViolation("Invalid gameId.", "invalid_session");
       patch.gameId = input.gameId;
     }
     if (input.trainingDate !== undefined) {
       if (input.trainingDate !== null && !isCalendarDay(input.trainingDate)) {
-        throw new BusinessRuleViolation("trainingDate must be YYYY-MM-DD.");
+        throw new BusinessRuleViolation("trainingDate must be YYYY-MM-DD.", "invalid_session");
       }
       patch.trainingDate = input.trainingDate;
     }
@@ -159,7 +159,7 @@ export class UpdateRallySession extends RallyUseCase {
     }
     if (input.corrections !== undefined) {
       if (JSON.stringify(input.corrections ?? null).length > RALLY_LIMITS.maxCorrectionsChars) {
-        throw new BusinessRuleViolation("Corrections too large.");
+        throw new BusinessRuleViolation("Corrections too large.", "invalid_session");
       }
       patch.corrections = input.corrections;
     }
@@ -171,12 +171,12 @@ export class UpdateRallySession extends RallyUseCase {
     const seen = new Set<string>();
     for (const p of participants) {
       if (!/^P[1-6]$/.test(p.playerId)) throw new BusinessRuleViolation("Invalid playerId.");
-      if (seen.has(p.playerId)) throw new BusinessRuleViolation("Duplicate playerId.");
+      if (seen.has(p.playerId)) throw new BusinessRuleViolation("Duplicate playerId.", "invalid_session");
       seen.add(p.playerId);
     }
     const userIds = [...new Set(participants.map((p) => p.userId))];
     if (!userIds.every(isObjectId) || (await this.deps.users.findByIds(userIds)).length !== userIds.length) {
-      throw new BusinessRuleViolation("Unknown user.");
+      throw new BusinessRuleViolation("Unknown user.", "invalid_session");
     }
     return participants;
   }
@@ -186,7 +186,7 @@ export class UpdateRallySession extends RallyUseCase {
 export class LeaveRallySession extends RallyUseCase {
   async execute({ actor, id }: { actor: Actor; id: string }): Promise<void> {
     const session = await this.policy.load(id);
-    if (!session.participants.some((p) => p.userId === actor.userId)) throw new NotFound("Session not found.");
+    if (!session.participants.some((p) => p.userId === actor.userId)) throw new NotFound("Session not found.", "session_not_found");
     await this.deps.sessions.update(id, { participants: session.participants.filter((p) => p.userId !== actor.userId) });
   }
 }
@@ -251,8 +251,8 @@ export class RequestVideoUpload extends RallyUseCase {
   async execute({ actor, id, bytes, contentType }: { actor: Actor; id: string; bytes: number; contentType: string }) {
     const session = await this.policy.owned(id, actor);
     if (!this.deps.storage.configured) throw new Conflict("Video storage is not configured.", "storage_unavailable");
-    if (!(RALLY_VIDEO_TYPES as readonly string[]).includes(contentType)) throw new BusinessRuleViolation("Unsupported video type.");
-    if (!(bytes > 0) || bytes > RALLY_LIMITS.maxVideoBytes) throw new BusinessRuleViolation("Invalid size.");
+    if (!(RALLY_VIDEO_TYPES as readonly string[]).includes(contentType)) throw new BusinessRuleViolation("Unsupported video type.", "video_unsupported");
+    if (!(bytes > 0) || bytes > RALLY_LIMITS.maxVideoBytes) throw new BusinessRuleViolation("Invalid size.", "video_too_large");
     const usage = await usageOf(this.deps.sessions, actor.userId);
     const projected = usage.usedBytes - (session.videoBytes ?? 0) + bytes;
     if (projected > RALLY_LIMITS.quotaBytes * 1.2) throw new QuotaExceeded("Storage full: delete or unpin old videos first.");
@@ -271,7 +271,7 @@ export class RequestVideoUpload extends RallyUseCase {
 export class CompleteVideoUpload extends RallyUseCase {
   async execute({ actor, id, key, bytes }: { actor: Actor; id: string; key: string; bytes: number }): Promise<RallySession> {
     const session = await this.policy.owned(id, actor);
-    if (!key.startsWith(sessionKeyPrefix(session.id))) throw new BusinessRuleViolation("Invalid key.");
+    if (!key.startsWith(sessionKeyPrefix(session.id))) throw new BusinessRuleViolation("Invalid key.", "invalid_file_key");
     const now = this.deps.clock.now();
     return this.deps.sessions.update(id, {
       videoKey: key,
@@ -285,8 +285,8 @@ export class CompleteVideoUpload extends RallyUseCase {
 export class GetVideoUrl extends RallyUseCase {
   async execute({ actor, id }: { actor: Actor; id: string }) {
     const { session, access } = await this.policy.view(id, actor);
-    if (access !== "full") throw new Forbidden("The video is private to the players.");
-    if (!session.videoKey) throw new NotFound("No video for this session.");
+    if (access !== "full") throw new Forbidden("The video is private to the players.", "video_private");
+    if (!session.videoKey) throw new NotFound("No video for this session.", "no_video");
     return { url: await this.deps.storage.presignGet(session.videoKey, 6 * 3600), expiresAt: session.videoExpiresAt };
   }
 }
@@ -341,8 +341,8 @@ export class SubmitAnalysisResult extends RallyUseCase {
     if (lock && lock.deviceId !== input.deviceId && lock.until > this.deps.clock.now()) {
       throw new Conflict("Another device holds the analysis lock.", "locked");
     }
-    if (input.resultKey && !input.resultKey.startsWith(sessionKeyPrefix(session.id))) throw new BusinessRuleViolation("Invalid key.");
-    if (JSON.stringify(input.summary ?? null).length > RALLY_LIMITS.maxSummaryChars) throw new BusinessRuleViolation("Summary too large.");
+    if (input.resultKey && !input.resultKey.startsWith(sessionKeyPrefix(session.id))) throw new BusinessRuleViolation("Invalid key.", "invalid_file_key");
+    if (JSON.stringify(input.summary ?? null).length > RALLY_LIMITS.maxSummaryChars) throw new BusinessRuleViolation("Summary too large.", "invalid_session");
     return this.deps.sessions.update(id, {
       summary: input.summary,
       format: session.format ?? input.format,
@@ -356,8 +356,8 @@ export class SubmitAnalysisResult extends RallyUseCase {
 export class GetResultUrl extends RallyUseCase {
   async execute({ actor, id }: { actor: Actor; id: string }) {
     const { session, access } = await this.policy.view(id, actor);
-    if (access !== "full") throw new Forbidden("The full analysis is private to the players.");
-    if (!session.resultKey) throw new NotFound("No analysis uploaded.");
+    if (access !== "full") throw new Forbidden("The full analysis is private to the players.", "analysis_private");
+    if (!session.resultKey) throw new NotFound("No analysis uploaded.", "no_analysis");
     return { url: await this.deps.storage.presignGet(session.resultKey, 3600) };
   }
 }

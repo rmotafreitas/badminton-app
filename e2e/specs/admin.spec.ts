@@ -47,7 +47,7 @@ test("a club with games can't be deleted", async ({ page }) => {
   const { members } = (await (await api(`/clubs/${club.id}`)).json()) as { members: { id: string }[] };
   const created = await api("/games", {
     method: "POST",
-    data: { clubId: club.id, type: "SINGLES", team1PlayerIds: [members[0]!.id], team2PlayerIds: [members[1]!.id], team1Points: 21, team2Points: 9 },
+    data: { clubId: club.id, type: "SINGLES", team1PlayerIds: [members[0]!.id], team2PlayerIds: [members[1]!.id], team1Points: 21, team2Points: 9, confirmDuplicate: true },
   });
   expect(created.status()).toBe(200);
   await page.goto("/clubs");

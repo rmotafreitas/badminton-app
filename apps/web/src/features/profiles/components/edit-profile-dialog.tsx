@@ -7,6 +7,7 @@ import { CoverAndPhotoField, type ImageChoice, useReportImageFailures } from "@/
 import { initials } from "@/shared/components/player-avatar";
 import { ResponsiveSheet } from "@/shared/components/responsive-sheet";
 import { useDictionary } from "@/shared/i18n";
+import { useErrorMessage } from "@/shared/i18n/errors";
 import { Button } from "@/shared/ui/button";
 import { Field, FieldLabel } from "@/shared/ui/field";
 import { Input } from "@/shared/ui/input";
@@ -17,6 +18,7 @@ import { invalidateAfterProfile, saveMyProfileImages, updateMyProfile } from "@/
 
 export function EditProfileDialog({ profile, open, onOpenChange }: { profile: Profile; open: boolean; onOpenChange: (open: boolean) => void }) {
   const dict = useDictionary().ui;
+  const say = useErrorMessage();
   const t = dict.profile;
   const { api, queryClient } = useAppContext();
   const [name, setName] = useState(profile.name);
@@ -98,7 +100,7 @@ export function EditProfileDialog({ profile, open, onOpenChange }: { profile: Pr
           <FieldLabel htmlFor="profile-bio">{t.bio}</FieldLabel>
           <Textarea id="profile-bio" rows={3} maxLength={500} placeholder={t.bioPlaceholder} value={bio} onChange={(e) => setBio(e.target.value)} />
         </Field>
-        {save.error && <p className="text-sm text-destructive">{save.error.message}</p>}
+        {save.error && <p className="text-sm text-destructive">{say(save.error)}</p>}
       </form>
     </ResponsiveSheet>
   );

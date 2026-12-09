@@ -28,7 +28,7 @@ async function authorize(slots: ImageSlotRepository, actor: Actor, target: Image
     return;
   }
   if (clubId === undefined || !canManageClub(actor, target.id)) {
-    throw clubId !== undefined && canViewClub(actor, target.id) ? new Forbidden() : new NotFound("Club not found.");
+    throw clubId !== undefined && canViewClub(actor, target.id) ? new Forbidden() : new NotFound("Club not found.", "club_not_found");
   }
 }
 
@@ -99,16 +99,25 @@ export class RemoveImage {
 }
 
 /** Profile photos/banners and club pictures/banners, for any signed-in user (they appear in rosters and games). */
-export class GetImage {
-  constructor(private readonly deps: Pick<MediaDeps, "slots" | "store">) {}
+/** Avatars are drawn at 28–40 px: a list of thirty faces is 100 kB at this size instead of 1 MB at 512 px. */
+export const THUMBNAIL = { maxWidth: 128, maxHeight: 128, quality: 72 } as const;
 
-  async execute({ id, ...slot }: { owner: ImageOwner; id: string; field: string }): Promise<DecodedImage> {
+export class GetImage {
+  constructor(private readonly deps: Pick<MediaDeps, "slots" | "store" | "images">) {}
+
+  async execute({ id, thumbnail = false, ...slot }: { owner: ImageOwner; id: string; field: string; thumbnail?: boolean }): Promise<DecodedImage> {
     const key = parseFieldKey(`${slot.owner}.${slot.field}`);
     if (!key || !isObjectId(id)) throw new NotFound();
     const stored = await this.deps.slots.get(key.owner, id, key.field as never);
     const image = stored ? await this.deps.store.load(stored.value) : null;
     if (!image) throw new NotFound();
-    return image;
+    if (!thumbnail) return image;
+    try {
+      return { bytes: await this.deps.images.toWebp(image.bytes, THUMBNAIL), contentType: "image/webp" };
+    } catch {
+      // An old image the encoder can't read is still a picture the browser may draw: send it whole.
+      return image;
+    }
   }
 }
 

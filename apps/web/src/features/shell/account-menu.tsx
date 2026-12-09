@@ -1,7 +1,11 @@
 import type { SessionUser } from "@bb/contracts";
 import { useNavigate } from "@tanstack/react-router";
 import { CaretUpDownIcon, DownloadSimpleIcon, MonitorIcon, MoonIcon, SignOutIcon, SunIcon, TranslateIcon, UserIcon } from "@phosphor-icons/react";
+import { useState } from "react";
 import { useInstallAction } from "@/features/install";
+import { usePendingWrites } from "@/features/offline";
+import { fmt } from "@/shared/i18n/ui";
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/shared/ui/alert-dialog";
 import { useAppContext } from "@/app/context";
 import { signOut } from "@/features/auth";
 import { PlayerAvatar } from "@/shared/components/player-avatar";
@@ -30,6 +34,12 @@ export function AccountMenu({ user }: { user: SessionUser }) {
   const navigate = useNavigate();
   const context = useAppContext();
   const { install, run, guide } = useInstallAction();
+  const pending = usePendingWrites(user.id);
+  const [confirming, setConfirming] = useState(false);
+  const leave = async () => {
+    await signOut(context);
+    await navigate({ to: "/login", replace: true });
+  };
 
   return (
     <DropdownMenu>
@@ -92,15 +102,27 @@ export function AccountMenu({ user }: { user: SessionUser }) {
         <DropdownMenuSeparator />
         <DropdownMenuItem
           variant="destructive"
-          onSelect={async () => {
-            await signOut(context);
-            await navigate({ to: "/login", replace: true });
-          }}
+          // Signing out deletes what this phone hasn't sent yet: say so first.
+          onSelect={() => (pending.length > 0 ? setConfirming(true) : void leave())}
         >
           <SignOutIcon /> {dict.account.signOut}
         </DropdownMenuItem>
       </DropdownMenuContent>
       {guide}
+      <AlertDialog open={confirming} onOpenChange={setConfirming}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>{dict.account.signOutPendingTitle}</AlertDialogTitle>
+            <AlertDialogDescription>
+              {pending.length === 1 ? dict.account.signOutPendingOne : fmt(dict.account.signOutPendingMany, { n: pending.length })}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>{dict.common.cancel}</AlertDialogCancel>
+            <AlertDialogAction onClick={() => void leave()}>{dict.account.signOut}</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </DropdownMenu>
   );
 }

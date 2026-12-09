@@ -50,11 +50,41 @@ export function FormDots({ form }: { form: { gameId: string; outcome: Outcome }[
   );
 }
 
-/** One game in a list: both teams, the score, and (for the viewer) whether they won. */
-export function GameRow({ game, viewerId, className }: { game: Game; viewerId: string; className?: string }) {
+/** Rating points won or lost: "+12" green, "−8" red, "0" muted. */
+export function RatingDelta({ value, className }: { value: number; className?: string }) {
+  const t = useDictionary().ui.games;
+  const points = Math.round(value);
+  const text = points > 0 ? `+${points}` : points < 0 ? `−${-points}` : "0";
+  return (
+    <span
+      title={t.ratingChange}
+      className={cn("tabular text-xs font-semibold", points > 0 ? "text-win" : points < 0 ? "text-loss" : "text-muted-foreground", className)}
+    >
+      <span className="sr-only">{t.ratingChange}: </span>
+      {text}
+    </span>
+  );
+}
+
+/**
+ * One game in a list: both teams, the score, and (for the viewer) whether they won. With `changes` (the viewer's
+ * rating points by game id) every row keeps a narrow column for the "+12", so the scores stay lined up.
+ */
+export function GameRow({
+  game,
+  viewerId,
+  changes,
+  className,
+}: {
+  game: Game;
+  viewerId: string;
+  changes?: ReadonlyMap<string, number>;
+  className?: string;
+}) {
   const dict = useDictionary().ui;
   const { lang } = useLanguage();
   const outcome = outcomeFor(game, viewerId);
+  const change = changes?.get(game.id);
   const team = (side: "team1" | "team2") => {
     const players = side === "team1" ? game.team1Players : game.team2Players;
     const won = game.winner === side;
@@ -87,6 +117,7 @@ export function GameRow({ game, viewerId, className }: { game: Game; viewerId: s
           ))}
         </div>
       </div>
+      {changes && <span className="w-8 shrink-0 text-right">{change !== undefined && <RatingDelta value={change} />}</span>}
       <div className="hidden w-24 shrink-0 flex-col items-end gap-1 sm:flex">
         {outcome ? <OutcomeBadge outcome={outcome} /> : <Badge variant="secondary">{game.type === "SINGLES" ? dict.common.singles : dict.common.doubles}</Badge>}
         <span className="text-xs text-muted-foreground">{formatShortDate(game.playedAt, lang)}</span>

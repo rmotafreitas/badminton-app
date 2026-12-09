@@ -9,6 +9,7 @@ import { initials } from "@/shared/components/player-avatar";
 import { Page, PageHeader } from "@/shared/components/page-header";
 import { PlayerAvatar } from "@/shared/components/player-avatar";
 import { useDictionary } from "@/shared/i18n";
+import { useErrorMessage } from "@/shared/i18n/errors";
 import { fmt } from "@/shared/i18n/ui";
 import {
   AlertDialog,
@@ -32,6 +33,7 @@ import { clubsQuery, createClub, deleteClub, invalidateClubs, saveClubImages, up
 
 export function ClubDialog({ club, open, onOpenChange }: { club?: Club; open: boolean; onOpenChange: (open: boolean) => void }) {
   const dict = useDictionary().ui;
+  const say = useErrorMessage();
   const { api, queryClient } = useAppContext();
   const [name, setName] = useState(club?.name ?? "");
   const [location, setLocation] = useState(club?.location ?? "");
@@ -93,7 +95,7 @@ export function ClubDialog({ club, open, onOpenChange }: { club?: Club; open: bo
           <FieldLabel htmlFor="club-location">{dict.clubs.location}</FieldLabel>
           <Input id="club-location" value={location} onChange={(e) => setLocation(e.target.value)} maxLength={120} className="h-11" />
         </Field>
-        {save.error && <p className="text-sm text-destructive">{save.error.message}</p>}
+        {save.error && <p className="text-sm text-destructive">{say(save.error)}</p>}
       </form>
     </ResponsiveSheet>
   );
@@ -101,6 +103,7 @@ export function ClubDialog({ club, open, onOpenChange }: { club?: Club; open: bo
 
 export function ClubsPage() {
   const dict = useDictionary().ui;
+  const say = useErrorMessage();
   const { api, queryClient } = useAppContext();
   const clubs = useQuery(clubsQuery(api));
   const [editing, setEditing] = useState<Club | "new" | null>(null);
@@ -111,7 +114,7 @@ export function ClubsPage() {
       toast.success(dict.clubs.deleted);
       void invalidateClubs(queryClient);
     },
-    onError: (e) => toast.error(e.message),
+    onError: (e) => toast.error(say(e)),
   });
 
   return (

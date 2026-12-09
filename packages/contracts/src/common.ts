@@ -12,6 +12,8 @@ export const ErrorResponseSchema = z.object({
   issues: z.array(z.object({ path: z.string(), message: z.string() })).optional(),
   /** On 429. */
   retryAfterSeconds: z.number().int().nonnegative().optional(),
+  /** Facts the client needs to act on the error, by code (`duplicate_game`: `gameId`). Ids, never prose. */
+  details: z.record(z.string(), z.string()).optional(),
 });
 export type ErrorResponse = z.infer<typeof ErrorResponseSchema>;
 

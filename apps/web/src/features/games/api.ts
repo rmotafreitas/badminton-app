@@ -1,7 +1,10 @@
-import type { Badge, Game, RatingHistory, RegisterGameBody, UpdateGameBody } from "@bb/contracts";
-import { type QueryClient, queryOptions } from "@tanstack/react-query";
+import type { Badge, Game, GameRatings, RatingHistory, RegisterGameBody, UpdateGameBody } from "@bb/contracts";
+import { type QueryClient, queryOptions, useQuery } from "@tanstack/react-query";
+import { useMemo } from "react";
+import { useAppContext } from "@/app/context";
 import { type Api, unwrap } from "@/app/api";
 import { staleTime } from "@/app/query-client";
+import { ratingChanges } from "./stats";
 
 export const gameKeys = {
   all: ["games"] as const,
@@ -70,7 +73,12 @@ export const gameQuery = (api: Api, gameId: string, queryClient?: QueryClient) =
     }),
   });
 
-export const registerGame = async (api: Api, body: RegisterGameBody) => unwrap(await api.games.post(body)) as Game;
+/**
+ * `timeoutMs`: a save that gets no answer in that long counts as "no connection" (a `NetworkError`), so the caller can
+ * keep the game on the phone instead of leaving the person looking at a spinner in a sports hall.
+ */
+export const registerGame = async (api: Api, body: RegisterGameBody, { timeoutMs }: { timeoutMs?: number } = {}) =>
+  unwrap(await api.games.post(body, timeoutMs ? { fetch: { signal: AbortSignal.timeout(timeoutMs) } } : undefined)) as Game;
 export const updateGame = async (api: Api, id: string, body: UpdateGameBody) => unwrap(await api.games({ id }).patch(body)) as Game;
 export const deleteGame = async (api: Api, id: string) => unwrap(await api.games({ id }).delete());
 
@@ -120,6 +128,25 @@ export const ratingHistoryQuery = (api: Api, playerId: string) =>
     queryKey: ["games", "ratings", playerId] as const,
     queryFn: async () => unwrap(await api.games.ratings({ playerId }).get()) as RatingHistory,
     staleTime: staleTime.own,
+    meta: { persist: true },
+  });
+
+/**
+ * Points a player won or lost in each of their games, by game id (empty until the history has loaded). Rows show it
+ * as a "+12" chip; it never holds a list back.
+ */
+export function useRatingChanges(playerId: string, enabled = true): ReadonlyMap<string, number> {
+  const { api } = useAppContext();
+  const history = useQuery({ ...ratingHistoryQuery(api, playerId), enabled });
+  return useMemo(() => ratingChanges(history.data), [history.data]);
+}
+
+/** How one game moved each of its players. Under `games`: any saved or deleted game can change it. */
+export const gameRatingsQuery = (api: Api, gameId: string) =>
+  queryOptions({
+    queryKey: ["games", "moves", gameId] as const,
+    queryFn: async () => unwrap(await api.games({ id: gameId }).ratings.get()) as GameRatings,
+    staleTime: staleTime.shared,
     meta: { persist: true },
   });
 

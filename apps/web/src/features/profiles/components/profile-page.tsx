@@ -1,9 +1,24 @@
-import type { Profile, SessionUser } from "@bb/contracts";
+import type { Game, Profile, SessionUser } from "@bb/contracts";
 import { useQuery } from "@tanstack/react-query";
-import { CalendarDotsIcon, ChartBarIcon, ChartLineUpIcon, EnvelopeSimpleIcon, type Icon, ListChecksIcon, PencilSimpleIcon, PercentIcon, PhoneIcon, RacquetIcon, SwordIcon, TrophyIcon, UserIcon, UsersIcon } from "@phosphor-icons/react";
+import { CalendarDotsIcon, ChartBarIcon, ChartLineUpIcon, EnvelopeSimpleIcon, type Icon, ListChecksIcon, PencilSimpleIcon, PercentIcon, PhoneIcon, RacquetIcon, SwordIcon, TrophyIcon, UserIcon, UsersIcon, UsersThreeIcon } from "@phosphor-icons/react";
 import { lazy, type ReactNode, Suspense, useMemo, useState } from "react";
 import { useAppContext } from "@/app/context";
-import { BadgesCard, FormDots, GameRow, myGamesQuery, playerGamesQuery, playerStats, ratingHistoryQuery, sharedGamesQuery } from "@/features/games";
+import {
+  BadgesCard,
+  FormDots,
+  GameRow,
+  headToHead,
+  myGamesQuery,
+  playerGamesQuery,
+  playerStats,
+  ratingChanges,
+  ratingHistoryQuery,
+  resultsOfHistory,
+  type SharedRecord,
+  sharedGamesQuery,
+  statsOf,
+  useRatingChanges,
+} from "@/features/games";
 import { ProfileRallyCard } from "@/features/rally";
 import { RecapsList } from "@/features/recap";
 import { TitleIcon } from "@/shared/components/icons";
@@ -42,7 +57,29 @@ function Metric({ label, value, hint, icon: Glyph }: { label: string; value: Rea
   );
 }
 
-function Header({ profile, isMe, onEdit }: { profile: Profile; isMe: boolean; onEdit: () => void }) {
+/**
+ * The viewer's own profile as far as their session already knows it (name, photo, ratings): the Profile tab paints
+ * with it at once, also offline, and the full profile replaces it when it arrives.
+ */
+const fromSession = (user: SessionUser): Profile => ({
+  userId: user.id,
+  name: user.name ?? "",
+  email: user.email,
+  phone: user.phone,
+  roles: user.roles,
+  clubId: user.clubId,
+  birthday: null,
+  sex: null,
+  bio: null,
+  photoUrl: user.photoUrl,
+  bannerUrl: null,
+  eloSingles: user.eloSingles,
+  eloDoubles: user.eloDoubles,
+  memberSince: "",
+  updatedAt: "",
+});
+
+function Header({ profile, isMe, onEdit }: { profile: Profile; isMe: boolean; onEdit?: () => void }) {
   const dict = useDictionary().ui;
   const { lang } = useLanguage();
   return (
@@ -51,7 +88,7 @@ function Header({ profile, isMe, onEdit }: { profile: Profile; isMe: boolean; on
         {profile.bannerUrl && <img src={profile.bannerUrl} alt="" className="absolute inset-0 size-full object-cover" />}
       </div>
       <CardContent className="flex flex-col gap-4 pb-6 sm:flex-row sm:items-end">
-        <PlayerAvatar id={profile.userId} name={profile.name} photoUrl={profile.photoUrl} className="-mt-14 size-28 text-2xl ring-4 ring-card md:size-32" />
+        <PlayerAvatar id={profile.userId} name={profile.name} photoUrl={profile.photoUrl} size="full" className="-mt-14 size-28 text-2xl ring-4 ring-card md:size-32" />
         <div className="min-w-0 flex-1 space-y-2">
           <div className="flex flex-wrap items-center gap-2">
             <h1 className="text-2xl font-semibold tracking-tight md:text-3xl">{profile.name || dict.common.unknownPlayer}</h1>
@@ -65,9 +102,11 @@ function Header({ profile, isMe, onEdit }: { profile: Profile; isMe: boolean; on
           </div>
           {profile.bio && <p className="max-w-2xl text-muted-foreground">{profile.bio}</p>}
           <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted-foreground">
-            <span className="flex items-center gap-1.5">
-              <CalendarDotsIcon className="size-4" /> {fmt(dict.profile.memberSince, { date: formatDate(profile.memberSince, lang, { month: "long", year: "numeric" }) })}
-            </span>
+            {profile.memberSince && (
+              <span className="flex items-center gap-1.5">
+                <CalendarDotsIcon className="size-4" /> {fmt(dict.profile.memberSince, { date: formatDate(profile.memberSince, lang, { month: "long", year: "numeric" }) })}
+              </span>
+            )}
             {profile.email && (
               <span className="flex items-center gap-1.5">
                 <EnvelopeSimpleIcon className="size-4" /> {profile.email}
@@ -80,7 +119,7 @@ function Header({ profile, isMe, onEdit }: { profile: Profile; isMe: boolean; on
             )}
           </div>
         </div>
-        {isMe && (
+        {isMe && onEdit && (
           <Button variant="outline" onClick={onEdit}>
             <PencilSimpleIcon /> {dict.profile.edit}
           </Button>
@@ -90,19 +129,102 @@ function Header({ profile, isMe, onEdit }: { profile: Profile; isMe: boolean; on
   );
 }
 
+/** One side of the shared history: the record between two avatars, then the games. */
+function SharedCard({
+  title,
+  icon,
+  record,
+  left,
+  right,
+  joined,
+  viewerId,
+  changes,
+  empty,
+}: {
+  title: string;
+  icon: Icon;
+  record: SharedRecord;
+  left: ReactNode;
+  right: ReactNode;
+  /** Partners stand together on one side; opponents face each other. */
+  joined: boolean;
+  viewerId: string;
+  changes: ReadonlyMap<string, number>;
+  empty: string;
+}) {
+  const dict = useDictionary().ui;
+  const score = (
+    <div className="tabular text-center">
+      <div className="text-4xl font-bold">
+        <span className="text-win">{record.wins}</span>
+        <span className="px-2 text-muted-foreground/50">–</span>
+        <span className="text-loss">{record.losses}</span>
+      </div>
+      <div className="mt-1 text-xs text-muted-foreground">
+        {fmt(record.games.length === 1 ? dict.profile.gamesCountOne : dict.profile.gamesCount, { n: record.games.length })}
+        {record.draws > 0 && ` · ${fmt(dict.profile.drawsCount, { n: record.draws })}`}
+      </div>
+    </div>
+  );
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle className="flex items-center gap-2">
+          <TitleIcon icon={icon} /> {title}
+        </CardTitle>
+      </CardHeader>
+      {record.games.length === 0 ? (
+        <CardContent>
+          <p className="text-sm text-muted-foreground">{empty}</p>
+        </CardContent>
+      ) : (
+        <CardContent className="space-y-3 px-2">
+          {joined ? (
+            <div className="flex items-center justify-center gap-6 px-4">
+              <div className="flex -space-x-3">
+                {left}
+                {right}
+              </div>
+              {score}
+            </div>
+          ) : (
+            <div className="flex items-center justify-around gap-4 px-4">
+              {left}
+              {score}
+              {right}
+            </div>
+          )}
+          <div className="divide-y">
+            {record.games.map((g: Game) => (
+              <GameRow key={g.id} game={g} viewerId={viewerId} changes={changes} />
+            ))}
+          </div>
+        </CardContent>
+      )}
+    </Card>
+  );
+}
+
 export function ProfilePage({ userId, viewer }: { userId: string; viewer: SessionUser }) {
   const dict = useDictionary().ui;
   const { api } = useAppContext();
   const isMe = userId === viewer.id;
-  const profile = useQuery(profileQuery(api, userId));
+  const profile = useQuery({ ...profileQuery(api, userId), placeholderData: isMe ? fromSession(viewer) : undefined });
   // Own games and someone else's are different caches (and the own list is persisted).
   const mine = useQuery({ ...myGamesQuery(api), enabled: isMe });
   const theirs = useQuery({ ...playerGamesQuery(api, userId), enabled: !isMe });
   const games = isMe ? mine : theirs;
   const history = useQuery(ratingHistoryQuery(api, userId));
   const shared = useQuery({ ...sharedGamesQuery(api, userId), enabled: !isMe });
-  const stats = useMemo(() => (games.data ? playerStats(games.data, userId) : null), [games.data, userId]);
-  const h2h = useMemo(() => (shared.data ? playerStats(shared.data, viewer.id) : null), [shared.data, viewer.id]);
+  // Someone else's game list is cut down to the games the viewer may open (for a player: the ones they shared), so
+  // their totals come from the rating history, which has every game they played.
+  const stats = useMemo(() => {
+    if (isMe) return games.data ? playerStats(games.data, userId) : null;
+    return history.data ? statsOf(resultsOfHistory(history.data)) : null;
+  }, [isMe, games.data, history.data, userId]);
+  const h2h = useMemo(() => (shared.data ? headToHead(shared.data, viewer.id, userId) : null), [shared.data, viewer.id, userId]);
+  const changes = useMemo(() => ratingChanges(history.data), [history.data]);
+  const myChanges = useRatingChanges(viewer.id, !isMe);
   const [editing, setEditing] = useState(false);
 
   if (!profile.data) return null;
@@ -110,7 +232,8 @@ export function ProfilePage({ userId, viewer }: { userId: string; viewer: Sessio
 
   return (
     <Page>
-      <Header profile={p} isMe={isMe} onEdit={() => setEditing(true)} />
+      {/* Editing waits for the real profile: the form must start from what is stored, not from the stand-in. */}
+      <Header profile={p} isMe={isMe} onEdit={profile.isPlaceholderData ? undefined : () => setEditing(true)} />
 
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
         {/* The rating history has every game that moved the rating, also ones the viewer can't see. */}
@@ -204,47 +327,53 @@ export function ProfilePage({ userId, viewer }: { userId: string; viewer: Sessio
           <Card className="py-2">
             <CardContent className="divide-y px-2">
               {games.data?.length ? (
-                games.data.slice(0, 50).map((g) => <GameRow key={g.id} game={g} viewerId={userId} />)
+                games.data.slice(0, 50).map((g) => <GameRow key={g.id} game={g} viewerId={userId} changes={changes} />)
               ) : (
                 <p className="p-6 text-center text-sm text-muted-foreground">{dict.games.noGames}</p>
               )}
             </CardContent>
           </Card>
+          {!isMe && stats && games.data && games.data.length < stats.total && (
+            <p className="mt-2 px-1 text-xs text-muted-foreground">{fmt(dict.profile.gamesYouCanSee, { shown: games.data.length, total: stats.total })}</p>
+          )}
         </TabsContent>
 
         {!isMe && (
           <TabsContent value="h2h" className="space-y-4">
-            {h2h && h2h.total > 0 ? (
+            {h2h && h2h.against.games.length + h2h.together.games.length > 0 ? (
               <>
-                <Card>
-                  <CardContent className="flex items-center justify-around gap-4">
+                <SharedCard
+                  title={dict.profile.against}
+                  icon={SwordIcon}
+                  record={h2h.against}
+                  joined={false}
+                  viewerId={viewer.id}
+                  changes={myChanges}
+                  empty={dict.profile.headToHeadEmpty}
+                  left={
                     <div className="flex flex-col items-center gap-2">
                       <PlayerAvatar id={viewer.id} name={viewer.name} photoUrl={viewer.photoUrl} className="size-14" />
                       <span className="text-sm font-medium">{dict.common.you}</span>
                     </div>
-                    <div className="tabular text-center">
-                      <div className="text-4xl font-bold">
-                        <span className="text-win">{h2h.wins}</span>
-                        <span className="px-2 text-muted-foreground/50">–</span>
-                        <span className="text-loss">{h2h.losses}</span>
-                      </div>
-                      <div className="mt-1 flex items-center justify-center gap-1 text-xs text-muted-foreground">
-                        <SwordIcon className="size-3" /> {h2h.total} {dict.common.games.toLowerCase()}
-                      </div>
-                    </div>
+                  }
+                  right={
                     <div className="flex flex-col items-center gap-2">
                       <PlayerAvatar id={p.userId} name={p.name} photoUrl={p.photoUrl} className="size-14" />
                       <span className="text-sm font-medium">{p.name.split(" ")[0]}</span>
                     </div>
-                  </CardContent>
-                </Card>
-                <Card className="py-2">
-                  <CardContent className="divide-y px-2">
-                    {shared.data?.map((g) => (
-                      <GameRow key={g.id} game={g} viewerId={viewer.id} />
-                    ))}
-                  </CardContent>
-                </Card>
+                  }
+                />
+                <SharedCard
+                  title={dict.profile.together}
+                  icon={UsersThreeIcon}
+                  record={h2h.together}
+                  joined
+                  viewerId={viewer.id}
+                  changes={myChanges}
+                  empty={dict.profile.togetherEmpty}
+                  left={<PlayerAvatar id={viewer.id} name={viewer.name} photoUrl={viewer.photoUrl} className="size-14 ring-4 ring-card" />}
+                  right={<PlayerAvatar id={p.userId} name={p.name} photoUrl={p.photoUrl} className="size-14 ring-4 ring-card" />}
+                />
               </>
             ) : (
               <Empty className="border">
@@ -253,7 +382,7 @@ export function ProfilePage({ userId, viewer }: { userId: string; viewer: Sessio
                     <SwordIcon />
                   </EmptyMedia>
                   <EmptyTitle>{dict.profile.headToHead}</EmptyTitle>
-                  <EmptyDescription>{dict.profile.headToHeadEmpty}</EmptyDescription>
+                  <EmptyDescription>{dict.profile.sharedEmpty}</EmptyDescription>
                 </EmptyHeader>
               </Empty>
             )}
@@ -265,7 +394,7 @@ export function ProfilePage({ userId, viewer }: { userId: string; viewer: Sessio
         </TabsContent>
       </Tabs>
 
-      {isMe && <EditProfileDialog key={p.updatedAt} profile={p} open={editing} onOpenChange={setEditing} />}
+      {isMe && !profile.isPlaceholderData && <EditProfileDialog key={p.updatedAt} profile={p} open={editing} onOpenChange={setEditing} />}
     </Page>
   );
 }

@@ -64,7 +64,7 @@ export class StartSignIn {
       const phone = normalizePhone(input.phone);
       if (phone.length < 6) throw new BusinessRuleViolation("Enter a valid phone number.", "invalid_phone");
       await enforceRateLimit(limiter, `sign-in:send:${phone}`, SEND_LIMIT.windowSeconds, SEND_LIMIT.max);
-      if (!this.deps.registrationOpen && !(await users.findByPhone(phone))) throw new Forbidden(NO_ACCOUNT);
+      if (!this.deps.registrationOpen && !(await users.findByPhone(phone))) throw new Forbidden(NO_ACCOUNT, "no_account");
       const code = this.deps.secrets.numericCode(6);
       await this.store("sms-code", phone, `${phone}:${code}`, CODE_TTL_MS);
       await this.deps.messenger.sendSmsCode(phone, code);
@@ -74,7 +74,7 @@ export class StartSignIn {
     const email = normalizeEmail(input.email);
     if (!isEmail(email)) throw new BusinessRuleViolation("Enter a valid email address.", "invalid_email");
     await enforceRateLimit(limiter, `sign-in:send:${email}`, SEND_LIMIT.windowSeconds, SEND_LIMIT.max);
-    if (!this.deps.registrationOpen && !(await users.findByEmail(email))) throw new Forbidden(NO_ACCOUNT);
+    if (!this.deps.registrationOpen && !(await users.findByEmail(email))) throw new Forbidden(NO_ACCOUNT, "no_account");
 
     if (input.provider === "email") {
       const token = this.deps.secrets.token();
@@ -124,7 +124,7 @@ export class CompleteSignIn {
     ensureEnabled(this.deps.enabledProviders, input.provider);
     const identity = await this.verify(input);
     const user = await this.findOrCreate(identity);
-    if (!user.isActive) throw new Forbidden("This account is deactivated.");
+    if (!user.isActive) throw new Forbidden("This account is deactivated.", "account_deactivated");
     const token = this.deps.secrets.token();
     const expiresAt = new Date(this.deps.clock.now().getTime() + SESSION_TTL_MS);
     await this.deps.sessions.create({
@@ -145,7 +145,7 @@ export class CompleteSignIn {
           : input.credential
             ? await this.deps.google.verifyIdToken(input.credential)
             : null;
-        if (!google) throw new BadRequest("Missing Google credential.");
+        if (!google) throw new BadRequest("Missing Google credential.", "missing_credential");
         return { provider: "google", providerId: google.sub, email: google.email ? normalizeEmail(google.email) : undefined, name: google.name };
       }
       case "email": {
@@ -199,7 +199,7 @@ export class CompleteSignIn {
     const raw = identifier.trim();
     const email = raw.includes("@") ? normalizeEmail(raw) : "";
     const phone = email ? "" : normalizePhone(raw);
-    if (!email && !phone) throw new BadRequest("Enter your email or phone number.");
+    if (!email && !phone) throw new BadRequest("Enter your email or phone number.", "contact_required");
     return this.limited(`sign-in:password:${email || phone}`, async (): Promise<VerifiedIdentity> => {
       const user = email ? await this.deps.users.findByEmail(email) : await this.deps.users.findByPhone(phone);
       const invalid = new Unauthenticated("Wrong email/phone or password.", "invalid_credentials");
@@ -223,7 +223,7 @@ export class CompleteSignIn {
       await users.linkAuthMethod(existing.id, identity.provider, identity.providerId);
       return existing;
     }
-    if (!this.deps.registrationOpen) throw new Forbidden(NO_ACCOUNT);
+    if (!this.deps.registrationOpen) throw new Forbidden(NO_ACCOUNT, "no_account");
     return users.create({
       email: identity.email,
       phone: identity.phone,

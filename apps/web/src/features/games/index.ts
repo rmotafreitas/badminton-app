@@ -1,8 +1,10 @@
 export * from "./api";
 export { BADGE_ICONS } from "./badge-icons";
 export { BadgesCard, BadgeToasts } from "./badges";
-export { FormDots, GameRow } from "./components";
+export { FormDots, GameRow, RatingDelta } from "./components";
 export { GameFormDialog } from "./game-form";
+export { GAME_REGISTER, gameOutboxHandlers } from "./outbox";
+export { PendingGames, pendingCount } from "./pending-games";
 export * from "./stats";
 export { GameDetailPage } from "./game-detail-page";
 export { GamesPage } from "./games-page";

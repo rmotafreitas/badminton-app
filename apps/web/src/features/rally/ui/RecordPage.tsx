@@ -62,6 +62,7 @@ function CheckRow({ level, text }: { level: Level; text: string }) {
 
 export default function RecordPage() {
   const t = useDictionary().rally;
+  const closeLabel = useDictionary().ui.common.close;
   const { lang } = useLanguage();
   const navigate = useNavigate();
   const manager = useSessionManager();
@@ -536,7 +537,7 @@ export default function RecordPage() {
           <Link
             to="/analysis"
             className="absolute top-3 left-3 flex size-10 items-center justify-center rounded-full bg-black/50"
-            aria-label="Close"
+            aria-label={closeLabel}
           >
             <XIcon className="size-5" aria-hidden />
           </Link>

@@ -38,6 +38,27 @@ jobs:
       - run: cp .env.example .env
       - run: bun run test:integration
 
+  # What production actually runs: Vite's build of the web app, and the API bundle Vercel deploys, loaded by Node
+  # (every other job runs the API's source under Bun).
+  build:
+    name: Production build (web bundle, API bundle on Node)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.3
+      # The runtime in apps/api/scripts/vercel-build.ts (nodejs22.x): the smoke test refuses any other major in CI.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: |
+          docker compose -f docker-compose.dev.yml up -d --wait mongo
+          docker compose -f docker-compose.dev.yml run --rm mongo-init
+      - run: bun install --frozen-lockfile
+      - run: bun run smoke:web
+      - run: bun run smoke:api
+
   e2e:
     name: End-to-end (Playwright)
     runs-on: ubuntu-latest

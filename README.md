@@ -20,7 +20,8 @@ log. `make db-seed-demo` adds demo games to a local database.
 | `make dev` | `bun run dev` | API (`127.0.0.1:3000/api`) + web (`https://localhost:5173`, proxies `/api`) |
 | `make check` | `bun run check` | typecheck + unit, system and web tests |
 | | `bun run test:integration` | adapters against real MongoDB, SeaweedFS, sharp (needs `make up`) |
-| | `bun run test:e2e` | Playwright on the real stack, desktop + phone (needs `make up`) |
+| | `bun run smoke:web` / `smoke:api` | build for production; check the web bundle and run the API bundle on Node (needs `make up`) |
+| | `bun run test:e2e` | Playwright on the real stack: desktop, phone, and the installed app offline on the production build (needs `make up`) |
 | | `bun run test:e2e:rally` | Rally Analysis on real footage and models (slow) |
 | `make up` / `down` / `reset` | | local services (reset deletes data) |
 | `make db-push` | `bun run db:push` | sync Prisma schema and indexes |

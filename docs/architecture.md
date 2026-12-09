@@ -46,7 +46,23 @@ reaches another feature only through its `index.ts`, and `shared/` imports no fe
   Things a caller may not know exist answer **404**, not 403.
 - **Errors** map to HTTP in one place (`http/errors.ts`): `Unauthenticated` 401, `Forbidden` 403, `NotFound` 404,
   `Conflict` 409, `QuotaExceeded` 413, `BusinessRuleViolation`/invalid input 422, `RateLimited` 429, anything else 500
-  with a request id and no internals. Every error body is `ErrorResponseSchema`.
+  with a request id and no internals. Every error body is `ErrorResponseSchema`. The `code` is the contract: the web
+  app translates by code (`shared/i18n/errors.ts`), so a new code needs a Portuguese line there; `details` carries the
+  ids a screen needs to act on (the twin's `gameId` on `duplicate_game`).
+- **Saving a game:** the client picks the game's id (`newObjectId()`), so a retried save answers with the game already
+  stored instead of a second one. A different person reusing an id gets 409 `game_id_taken`. The same result
+  registered again in the club within 15 minutes is 409 `duplicate_game` unless the caller sends `confirmDuplicate`.
+  Score rules live in the domain (`scoreProblem`: at most 30, win by 2 below 30, no tied set) and answer 422
+  `score_*`; the form's own checks are only for speed. "Within 15 minutes" is by when it was registered *or* by when
+  it was played (`GameRepository.listNear`): two phones that kept the same game while offline send it hours later,
+  and the second one is still recognised.
+- **Ratings** are a team Elo replayed per club, never stored per game: `GET /games/:id/ratings` and the rating
+  history replay to answer "what did this game change". A drawn game (1–1 in sets) counts as half a win each.
+  A game that arrives late (saved offline, sent after others were played) is not the club's newest: the club's
+  ratings are replayed instead of adding the game on top (`RegisterGame`).
+- **Standings** (`GET /games/club/:clubId/standings`, `clubStandings` in the domain): one replay of the club's games
+  gives each member's place in singles and in doubles now and `STANDINGS_PERIOD_DAYS` (30) ago, so the list can show
+  who moved. Only people still in the club are listed; someone unranked a month ago has `previousRank: null`.
 - **CSRF:** a cookie-bearing write must come from `APP_URL`'s origin and be JSON or multipart (`http/csrf.ts`). No CORS:
   the browser reaches `/api` on the web app's own origin (Vercel rewrite, nginx, or the Vite proxy).
 - **Operations:** `GET /api/health` (liveness) and `/api/health/ready` (MongoDB ping, 503 when down). A daily Vercel
@@ -61,6 +77,9 @@ reaches another feature only through its `index.ts`, and `shared/` imports no fe
 - **Images are never inlined in JSON.** Profiles and clubs store a version per image (`photoVersion`, …, random per
   write); responses carry `/api/media/<owner>/<id>/<field>/<version>`, served as bytes with
   `private, max-age=31536000, immutable`. A changed photo gets a new URL.
+- **Thumbnails:** the same URL with `?s=thumb` answers a 128 px WebP (`GetImage`, re-encoded on request, the original
+  when that fails). Lists ask for the thumbnail (`PlayerAvatar`), so a roster of forty faces is a few kB each instead
+  of forty full photos; the profile draws the thumbnail first and the full photo over it. Nothing extra is stored.
 
 ### Images (per-field storage)
 
@@ -183,8 +202,8 @@ src/shared/     ui/ (shadcn), components/, lib/, i18n/ (pt-PT, en-US), theme.tsx
 - **Global 401:** any query or mutation answered 401 ends the session locally and redirects to `/login?redirect=…`.
 - **Writes** always send `content-type: application/json` (the CSRF guard needs it, even for DELETE). Image
   uploads are the only multipart requests (`sendImage` / `applyImages` in `app/api.ts`).
-- **Service worker** (`public/sw.js`): never caches `/api`; navigations network-first for 2.5 s, then the cached
-  shell (weak gym Wi-Fi never stalls the start); hashed assets cache-first.
+- **Service worker** (`public/sw.js`, see "Offline" below): the app's code is stored on the phone when it installs,
+  so it starts from the device, not from the network. It never caches `/api`, except the images under `/api/media`.
 - **Code splitting:** `"sideEffects"` in `apps/web/package.json` lets route files import feature barrels without
   dragging whole features into the entry chunk. A module with import-time effects (like `features/install/install.ts`)
   must be listed there. Heavy, below-the-fold libraries load lazily (`recharts` on the profile, `mediabunny` and ONNX
@@ -205,7 +224,41 @@ MongoDB connection). Rules that keep that invisible:
   (`rememberGame`, `forgetGame`, `rememberReview`, `setQueryData`) and invalidates the rest *without awaiting*: the sheet
   closes as soon as the write returns. Deletes are optimistic with rollback.
 - **Say what's happening.** `NetworkActivity` shows a thin bar after 400 ms of any request and "Waking up the server…"
-  after 3 s; offline has its own banner. Reads retry 5xx/network errors with backoff; writes never auto-retry.
+  after 3 s; offline has its own banner. Reads retry 5xx/network errors with backoff; writes never auto-retry (a game
+  that could not be sent goes to the outbox instead, see below).
+- **Tabs are warm.** Once the shell is up, `useWarmTabs` fetches what the other tabs show (profile, games, badges,
+  rating history, club, standings) while the phone is idle, so the first tap on a tab paints from memory. The own
+  profile also paints at once from the session (`fromSession`) and is replaced when the real one arrives.
+- **Small pictures.** The logo is an 8 kB WebP imported from `src/assets` (hashed, cached for a year), avatars are
+  thumbnails, the text font is preloaded.
+
+### Offline
+
+The model is the one from ENGREQ (its ADR-0008), cut down to what this app writes in a sports hall:
+
+- **The app itself** comes from the service worker. The build writes a manifest into `sw.js` (`precacheManifest` in
+  `vite.config.ts`): `shell` is what `index.html` loads, `rest` is every other screen's code, found by walking the
+  import graph from the entry. Rally Analysis, the PDF writer, the spreadsheet export and the recap image stay out
+  (`ON_DEMAND`) and are stored the first time they are used. On install the worker stores the shell (it must
+  succeed), then the rest in the background (skipped on Data Saver; unchanged files are copied from the previous
+  version's cache, not downloaded again). A navigation answers the stored shell at once; `/assets/` is cache-first.
+  About 690 kB gzipped is stored ahead; `scripts/check-web-build.mjs` holds the budget and refuses heavy code in it.
+- **A new version** is offered, not forced: "Update ready / Reload" (`app/service-worker.ts`). The one exception is a
+  screen whose code a deploy removed while the app was open (`vite:preloadError`): the app updates and reloads
+  itself, once a minute at most, instead of showing an error.
+- **Reads** come from the persisted query cache (above) and the image cache (`bb-media-v1`: avatars and banners,
+  cache-first, at most 600, wiped on sign-out with the rest of the person's data).
+- **Writes: the outbox** (`features/offline/outbox.ts`). A game saved with no network, or whose request never got an
+  answer, is kept in IndexedDB and shown under "Waiting to be sent" (`PendingGames`) and in the banner. It is sent
+  when the network is back, the app is opened or brought to the front, or the person signs in. Entries are per
+  person, sent in order, one flush at a time across tabs (Web Locks). The game's id is its idempotency key, so a
+  request that did arrive is not stored twice. Network errors, 5xx, 429 and 401 keep the entry (retry after 5 s,
+  30 s, 2 min; a 401 asks for sign-in and keeps the queue); any other answer drops it and says why, except
+  `duplicate_game`, which means someone else already registered that game and is reported as such.
+  Sign-out asks first when games are waiting, then deletes them; signing in as someone else drops the other
+  person's entries. A feature adds its own writes by registering an `OutboxHandler` (`features/games/outbox.ts`).
+- Mutations run with `networkMode: "always"`: TanStack's default pauses them while offline, and a paused save can
+  neither fail nor be queued.
 - **Small function.** `apps/api/scripts/bundle.ts` ships one bundled file plus only runtime dependencies, a Prisma client
   for the build machine only, and prunes other databases' engines, source maps and the other libc's sharp binaries
   (~60 MB instead of 275 MB). Heavy adapters (`sharp`, `google-auth-library`) load on first use; SMS is one REST call

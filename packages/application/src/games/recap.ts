@@ -47,7 +47,7 @@ export class GetMyRecap {
     const clock = localClock(timeZone);
     if (!clock) throw new BadRequest("Unknown time zone.", "invalid_time_zone");
     const player = await this.deps.profiles.findPlayer(actor.userId);
-    if (!player) throw new NotFound("Profile not found.");
+    if (!player) throw new NotFound("Profile not found.", "profile_not_found");
 
     const club = player.clubId ? await this.deps.clubs.findWithMembers(player.clubId) : null;
     // Every game that could move a rating the recap shows: the clubs the player played in, and their current club.

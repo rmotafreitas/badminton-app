@@ -10,11 +10,15 @@ import { assignUser, ClubDialog, clubQuery, clubsQuery, invalidateClubs } from "
 import { usersQuery } from "@/features/users";
 import { Page, PageHeader } from "@/shared/components/page-header";
 import { PlayerAvatar } from "@/shared/components/player-avatar";
-import { isRanked, Rating } from "@/shared/components/rating";
+import { DisciplineToggle } from "@/shared/components/discipline-toggle";
+import { Rating } from "@/shared/components/rating";
 import { useDictionary, useLanguage } from "@/shared/i18n";
+import { useErrorMessage } from "@/shared/i18n/errors";
 import { fmt } from "@/shared/i18n/ui";
 import { formatDate } from "@/shared/lib/format";
+import { standings, useRankBy } from "@/shared/lib/ranking";
 import { normalizeSearch } from "@/shared/lib/search";
+import { cn } from "@/shared/lib/utils";
 import { Badge } from "@/shared/ui/badge";
 import { Button } from "@/shared/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/shared/ui/card";
@@ -55,18 +59,18 @@ function Roster({ club, viewerId, canManage }: { club: ClubDetail; viewerId: str
   const dict = useDictionary().ui;
   const { lang } = useLanguage();
   const [query, setQuery] = useState("");
+  const [rankBy, setRankBy] = useRankBy(members);
+  // Places in the whole club first, the search after: looking someone up doesn't make them number one.
   const rows = useMemo(
-    () =>
-      members
-        .filter((m) => normalizeSearch(`${m.name ?? ""} ${m.email ?? ""}`).includes(normalizeSearch(query)))
-        // Ranked by singles; players without a singles game have no rank and come last.
-        .sort((a, b) => Number(isRanked(b.singlesGames)) - Number(isRanked(a.singlesGames)) || b.eloSingles - a.eloSingles || b.eloDoubles - a.eloDoubles),
-    [members, query],
+    () => standings(members, rankBy).filter(({ member: m }) => normalizeSearch(`${m.name ?? ""} ${m.email ?? ""}`).includes(normalizeSearch(query))),
+    [members, rankBy, query],
   );
+  const rated = (by: typeof rankBy) => cn("text-right", rankBy !== by && "font-normal text-muted-foreground");
   return (
     <Card className="gap-4">
-      <CardHeader className="flex flex-row items-center justify-between gap-4">
+      <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3">
         <SearchBox value={query} onChange={setQuery} placeholder={dict.members.search} />
+        <DisciplineToggle value={rankBy} onChange={setRankBy} />
       </CardHeader>
       <CardContent className="px-0">
         <Table>
@@ -75,16 +79,16 @@ function Roster({ club, viewerId, canManage }: { club: ClubDetail; viewerId: str
               <TableHead className="w-8 pl-3 sm:w-10 sm:pl-6">#</TableHead>
               <TableHead>{dict.members.player}</TableHead>
               <TableHead className="hidden md:table-cell">{dict.members.roles}</TableHead>
-              <TableHead className="text-right">{dict.common.singles}</TableHead>
-              <TableHead className="pr-3 text-right sm:pr-2">{dict.common.doubles}</TableHead>
+              <TableHead className={rated("singles")}>{dict.common.singles}</TableHead>
+              <TableHead className={cn("pr-3 sm:pr-2", rated("doubles"))}>{dict.common.doubles}</TableHead>
               <TableHead className={canManage ? "hidden text-right lg:table-cell" : "hidden pr-6 text-right lg:table-cell"}>{dict.members.joined}</TableHead>
               {canManage && <TableHead className="w-12 pr-3 sm:pr-4"><span className="sr-only">{dict.members.actions}</span></TableHead>}
             </TableRow>
           </TableHeader>
           <TableBody>
-            {rows.map((m, i) => (
+            {rows.map(({ member: m, rank }) => (
               <TableRow key={m.id} className={m.id === viewerId ? "bg-primary/5" : undefined}>
-                <TableCell className="tabular pl-3 text-muted-foreground sm:pl-6">{isRanked(m.singlesGames) ? i + 1 : "—"}</TableCell>
+                <TableCell className="tabular pl-3 text-muted-foreground sm:pl-6">{rank ?? "—"}</TableCell>
                 {/* A table cell only truncates with a width cap: on a phone the ratings must stay on screen. */}
                 <TableCell className="max-w-[10rem] sm:max-w-none">
                   <Link to="/profile/$userId" params={{ userId: m.id }} className="flex items-center gap-3 hover:underline">
@@ -98,10 +102,10 @@ function Roster({ club, viewerId, canManage }: { club: ClubDetail; viewerId: str
                 <TableCell className="hidden md:table-cell">
                   <RoleBadges roles={m.roles} />
                 </TableCell>
-                <TableCell className="tabular text-right font-semibold whitespace-nowrap">
+                <TableCell className={cn("tabular font-semibold whitespace-nowrap", rated("singles"))}>
                   <Rating value={m.eloSingles} games={m.singlesGames} />
                 </TableCell>
-                <TableCell className="tabular pr-3 text-right font-semibold whitespace-nowrap sm:pr-2">
+                <TableCell className={cn("tabular pr-3 font-semibold whitespace-nowrap sm:pr-2", rated("doubles"))}>
                   <Rating value={m.eloDoubles} games={m.doublesGames} />
                 </TableCell>
                 <TableCell className={canManage ? "hidden text-right text-muted-foreground lg:table-cell" : "hidden pr-6 text-right text-muted-foreground lg:table-cell"}>
@@ -123,6 +127,7 @@ function Roster({ club, viewerId, canManage }: { club: ClubDetail; viewerId: str
 
 function AssignCard({ users, clubs }: { users: UserSummary[]; clubs: Club[] }) {
   const dict = useDictionary().ui;
+  const say = useErrorMessage();
   const { api, queryClient } = useAppContext();
   const [userId, setUserId] = useState<string>();
   const [clubId, setClubId] = useState<string>();
@@ -133,7 +138,7 @@ function AssignCard({ users, clubs }: { users: UserSummary[]; clubs: Club[] }) {
       setUserId(undefined);
       void invalidateClubs(queryClient);
     },
-    onError: (e) => toast.error(e.message),
+    onError: (e) => toast.error(say(e)),
   });
   return (
     <Card>

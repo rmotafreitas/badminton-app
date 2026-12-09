@@ -404,6 +404,10 @@ export function LiveScorePage({ user }: { user: SessionUser }) {
             persist(user.id, null);
             void navigate({ to: "/games/$gameId", params: { gameId: game.id }, replace: true });
           }}
+          onQueued={() => {
+            persist(user.id, null);
+            void navigate({ to: "/games", replace: true });
+          }}
         />
       )}
     </div>

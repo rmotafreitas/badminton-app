@@ -16,6 +16,8 @@ export class ApiError extends Error {
     readonly requestId?: string,
     readonly retryAfterSeconds?: number,
     readonly issues?: readonly { path: string; message: string }[],
+    /** Facts to act on, by code (`duplicate_game`: `gameId`). */
+    readonly details?: Readonly<Record<string, string>>,
   ) {
     super(message);
   }
@@ -83,8 +85,8 @@ function toApiError(status: number, value: unknown): ApiError {
   if (typeof body.code !== "string" || typeof body.message !== "string") {
     return new ApiError(status, "unknown_error", `The request failed (HTTP ${status}).`);
   }
-  const { code, message, requestId, retryAfterSeconds, issues } = body as ErrorResponse;
-  return new ApiError(status, code, message, requestId, retryAfterSeconds, issues);
+  const { code, message, requestId, retryAfterSeconds, issues, details } = body as ErrorResponse;
+  return new ApiError(status, code, message, requestId, retryAfterSeconds, issues, details);
 }
 
 /**

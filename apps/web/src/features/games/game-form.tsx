@@ -3,25 +3,38 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { PlusIcon, UserPlusIcon, XIcon } from "@phosphor-icons/react";
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
+import { isApiError, isUnavailable } from "@/app/api";
 import { useAppContext } from "@/app/context";
 import { clubQuery } from "@/features/clubs";
 import { PlayerAvatar } from "@/shared/components/player-avatar";
 import { ResponsiveSheet } from "@/shared/components/responsive-sheet";
 import { useDictionary } from "@/shared/i18n";
+import { useErrorMessage } from "@/shared/i18n/errors";
 import { fmt } from "@/shared/i18n/ui";
 import { tick } from "@/shared/lib/haptics";
+import { newObjectId } from "@/shared/lib/object-id";
 import { cn } from "@/shared/lib/utils";
 import { Alert, AlertDescription } from "@/shared/ui/alert";
 import { Button } from "@/shared/ui/button";
 import { Input } from "@/shared/ui/input";
 import { Skeleton } from "@/shared/ui/skeleton";
 import { Spinner } from "@/shared/ui/spinner";
-import { invalidateAfterGame, myGamesQuery, registerGame, rememberGame, updateGame } from "./api";
+import { gameQuery, invalidateAfterGame, myGamesQuery, registerGame, rememberGame, updateGame } from "./api";
+import { GAME_REGISTER } from "./outbox";
 import { frequentPartners, PlayerSheet } from "./player-sheet";
 import { checkScore, type ScoreError } from "./score";
 import { ScorePicker } from "./score-picker";
+import { scoreLine, teamName } from "./stats";
 
 type SetScore = { a: number | null; b: number | null };
+
+/** A save with no answer in this long is kept on the phone instead (a cold API answers well inside it). */
+const SAVE_TIMEOUT_MS = 20_000;
+/** The game is on this phone, waiting for a connection. */
+const QUEUED = "queued" as const;
+
+/** The server's "this result was registered a moment ago": a question for the person, not a failure. */
+const isDuplicate = (error: unknown) => (isApiError(error, 409) && error.code === "duplicate_game" ? error : null);
 type Slot = { team: "team1" | "team2"; index: number };
 
 interface FormState {
@@ -119,6 +132,20 @@ function ScoreButton({ value, label, invalid, onClick, highlight }: { value: num
   );
 }
 
+/** What a save sends, to compare with what the server has. */
+interface Sent {
+  type: GameType;
+  team1PlayerIds: string[];
+  team2PlayerIds: string[];
+  sets: { team1Score: number; team2Score: number }[];
+}
+
+const sameAsSent = (stored: Game, sent: Sent): boolean =>
+  stored.type === sent.type &&
+  stored.team1Players.map((p) => p.id).join() === sent.team1PlayerIds.join() &&
+  stored.team2Players.map((p) => p.id).join() === sent.team2PlayerIds.join() &&
+  stored.sets.map((s) => `${s.team1Score}-${s.team2Score}`).join() === sent.sets.map((s) => `${s.team1Score}-${s.team2Score}`).join();
+
 function GameFormBody({
   members,
   clubId,
@@ -127,6 +154,8 @@ function GameFormBody({
   selfDefault,
   draft,
   onDone,
+  onClose,
+  onQueued,
   onPending,
 }: {
   members: ClubMember[];
@@ -136,11 +165,18 @@ function GameFormBody({
   selfDefault: boolean;
   draft?: GameDraft;
   onDone: (game: Game) => void;
+  onClose: () => void;
+  onQueued: () => void;
   onPending: (pending: boolean) => void;
 }) {
   const dict = useDictionary().ui;
   const t = dict.games;
-  const { api, queryClient } = useAppContext();
+  const say = useErrorMessage();
+  // One form, one game: every attempt to save it carries the same id, so a retry can't create a second game.
+  const [saveId, setSaveId] = useState(newObjectId);
+  /** The game the server says this one repeats (its details arrive a moment later). */
+  const [twin, setTwin] = useState<{ id: string; game?: Game } | null>(null);
+  const { api, queryClient, outbox } = useAppContext();
   const [state, setState] = useState<FormState>(() => initialState(game, viewerId, selfDefault, draft));
   const [showErrors, setShowErrors] = useState(false);
   const [slot, setSlot] = useState<Slot | null>(null);
@@ -165,7 +201,7 @@ function GameFormBody({
   const teamLabel = (team: "team1" | "team2") => (team === "team1" ? t.team1 : t.team2);
 
   const save = useMutation({
-    mutationFn: () => {
+    mutationFn: async (confirmDuplicate: boolean) => {
       const sets = state.sets.map((s) => ({ team1Score: s.a ?? 0, team2Score: s.b ?? 0 }));
       const lineup = {
         type: state.type,
@@ -174,25 +210,66 @@ function GameFormBody({
         playedAt: new Date(state.playedAt ?? Date.now()).toISOString(),
       };
       if (game) return updateGame(api, game.id, { ...lineup, sets });
-      return sets.length === 1
-        ? registerGame(api, { clubId, ...lineup, team1Points: sets[0]!.team1Score, team2Points: sets[0]!.team2Score })
-        : registerGame(api, { clubId, ...lineup, sets });
+      const base = { clubId, id: saveId, ...(confirmDuplicate && { confirmDuplicate }), ...lineup };
+      const body = sets.length === 1 ? { ...base, team1Points: sets[0]!.team1Score, team2Points: sets[0]!.team2Score } : { ...base, sets };
+      // No connection (or no answer): the game stays on this phone under the same id and is sent later, with the time
+      // it was played. Nothing is lost if the first attempt did reach the server: the id makes the replay a no-op.
+      const queue = async () => {
+        await outbox.enqueue(viewerId, GAME_REGISTER, body, saveId);
+        return QUEUED;
+      };
+      if (!navigator.onLine) return queue();
+      let saved: Game;
+      try {
+        saved = await registerGame(api, body, { timeoutMs: SAVE_TIMEOUT_MS });
+      } catch (error) {
+        if (!isUnavailable(error) && !isApiError(error, 429)) throw error;
+        await queue();
+        outbox.retryLater(viewerId);
+        return QUEUED;
+      }
+      // An earlier attempt did reach the server (its answer was lost) and the form was changed before this one: the
+      // stored game is this form's game, so it's brought up to date rather than left with the first version.
+      return sameAsSent(saved, { ...lineup, sets }) ? saved : updateGame(api, saved.id, { ...lineup, sets });
     },
     onSuccess: (saved) => {
       tick([10, 40, 10]);
+      setSaveId(newObjectId());
+      if (saved === QUEUED) {
+        toast.success(t.queued);
+        return onQueued();
+      }
       toast.success(t.saved);
       // The answer is the saved game: show it everywhere now, refresh ratings and the rest in the background.
       rememberGame(queryClient, saved, { isNew: !game, viewerId });
       void invalidateAfterGame(queryClient);
       onDone(saved);
     },
+    onError: (error) => {
+      const id = isDuplicate(error)?.details?.gameId;
+      if (!id) return;
+      setTwin({ id });
+      void queryClient
+        .fetchQuery(gameQuery(api, id))
+        .then((found) => setTwin((current) => (current?.id === id ? { id, game: found } : current)))
+        .catch(() => undefined);
+    },
   });
+
+  /** "It's the same game": nothing more to save. The one already stored joins the lists, as if this save made it. */
+  const keepTwin = () => {
+    toast.success(t.duplicateKept);
+    if (!twin?.game) return onClose();
+    rememberGame(queryClient, twin.game, { isNew: true, viewerId });
+    void invalidateAfterGame(queryClient);
+    onDone(twin.game);
+  };
 
   useEffect(() => onPending(save.isPending), [save.isPending, onPending]);
 
   const submit = () => {
     setShowErrors(true);
-    if (!problem) save.mutate();
+    if (!problem) save.mutate(false);
   };
 
   const pickScore = (score: number) => {
@@ -338,11 +415,55 @@ function GameFormBody({
         )}
       </div>
 
-      {(showErrors && problem) || save.error ? (
+      {(showErrors && problem) || (save.error && !isDuplicate(save.error)) ? (
         <Alert variant="destructive">
-          <AlertDescription>{showErrors && problem ? problem : save.error?.message}</AlertDescription>
+          <AlertDescription>{showErrors && problem ? problem : say(save.error)}</AlertDescription>
         </Alert>
       ) : null}
+
+      <ResponsiveSheet
+        open={twin !== null}
+        onOpenChange={(open) => !open && setTwin(null)}
+        title={t.duplicateTitle}
+        description={(() => {
+          const stored = twin?.game;
+          if (!stored) return t.duplicateUnknown;
+          const n = Math.max(1, Math.round((Date.now() - new Date(stored.createdAt).getTime()) / 60_000));
+          if (stored.registeredById === viewerId) return fmt(t.duplicateByYou, { n });
+          const name = byId.get(stored.registeredById)?.name;
+          return name ? fmt(t.duplicateBy, { name, n }) : t.duplicateUnknown;
+        })()}
+        footer={
+          <div className="grid gap-2">
+            <Button type="button" className="h-12 text-base" onClick={keepTwin}>
+              {t.duplicateSame}
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              className="h-12 text-base"
+              onClick={() => {
+                setTwin(null);
+                save.mutate(true);
+              }}
+            >
+              {t.duplicateAnyway}
+            </Button>
+          </div>
+        }
+      >
+        {twin?.game ? (
+          <div className="rounded-xl border bg-muted/40 p-4 text-sm">
+            <p className="font-medium">
+              {teamName(twin.game.team1Players, dict.common.unknownPlayer)} <span className="text-muted-foreground">vs</span>{" "}
+              {teamName(twin.game.team2Players, dict.common.unknownPlayer)}
+            </p>
+            <p className="tabular mt-1 text-muted-foreground">{scoreLine(twin.game)}</p>
+          </div>
+        ) : (
+          <Skeleton className="h-16" />
+        )}
+      </ResponsiveSheet>
 
       <PlayerSheet
         open={slot !== null}
@@ -385,6 +506,7 @@ export function GameFormDialog({
   selfDefault,
   draft,
   onSaved,
+  onQueued,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -396,6 +518,8 @@ export function GameFormDialog({
   /** Pre-filled lineup and scores (from the live score keeper). */
   draft?: GameDraft;
   onSaved?: (game: Game) => void;
+  /** Saved without a connection: the game is on this phone and will be sent later (there is no game page yet). */
+  onQueued?: () => void;
 }) {
   const dict = useDictionary().ui;
   const { api } = useAppContext();
@@ -425,6 +549,11 @@ export function GameFormDialog({
           selfDefault={selfDefault}
           draft={draft}
           onPending={setPending}
+          onClose={() => onOpenChange(false)}
+          onQueued={() => {
+            onOpenChange(false);
+            onQueued?.();
+          }}
           onDone={(saved) => {
             onOpenChange(false);
             onSaved?.(saved);

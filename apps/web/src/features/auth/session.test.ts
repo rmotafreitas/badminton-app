@@ -5,7 +5,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Api } from "@/app/api";
 import type { AppContext } from "@/app/context";
 import { sessionKey } from "./api";
-import { loadAuth, sessionRevalidated, startSession } from "./session";
+import { createMemoryOutboxStore, Outbox } from "@/features/offline";
+import { expireSession, loadAuth, sessionRevalidated, signOut, startSession } from "./session";
 import { sessionSnapshot } from "./snapshot";
 
 const ana: SessionUser = {
@@ -39,6 +40,7 @@ function context(api: Api, attach: () => Promise<void> = async () => undefined):
     api,
     queryClient: new QueryClient({ defaultOptions: { queries: { retry: false } } }),
     persistence: { userId: undefined, attach: vi.fn(attach), wipe: vi.fn(async () => undefined) },
+    outbox: new Outbox(createMemoryOutboxStore(), { "game.register": { send: async (input) => input } }),
   };
 }
 
@@ -119,5 +121,31 @@ describe("startSession", () => {
     answer(null);
     await new Promise((resolve) => setTimeout(resolve, 10));
     expect(ctx.queryClient.getQueryData(sessionKey)).toEqual(ana);
+  });
+});
+
+describe("games saved offline and the session", () => {
+  beforeEach(() => localStorage.clear());
+  const bea = { ...ana, id: "b".repeat(24) };
+
+  it("signing in sends this person's and drops anyone else's", async () => {
+    const ctx = context(slowApi().api);
+    await ctx.outbox.enqueue(bea.id, "game.register", "theirs", "1");
+    await ctx.outbox.enqueue(ana.id, "game.register", "mine", "2");
+    await startSession(ctx, ana);
+    await ctx.outbox.flush(ana.id);
+    expect(await ctx.outbox.pending(bea.id)).toEqual([]);
+    expect(await ctx.outbox.pending(ana.id)).toEqual([]);
+  });
+
+  it("a session that ended on its own keeps them for the next sign-in; signing out deletes them", async () => {
+    const api = { ...slowApi().api, auth: { "sign-out": { post: async () => ({ data: null, error: null, response: new Response() }) } } } as unknown as Api;
+    const ctx = context(api);
+    sessionSnapshot.save(ana);
+    await ctx.outbox.enqueue(ana.id, "game.register", "mine", "1");
+    await expireSession(ctx, async () => undefined);
+    expect(await ctx.outbox.pending(ana.id)).toHaveLength(1);
+    await signOut(ctx);
+    expect(await ctx.outbox.pending(ana.id)).toEqual([]);
   });
 });

@@ -1,10 +1,11 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { routeData } from "@/app/loaders";
 import { useSessionUser } from "@/features/auth";
 import { ProfilePage, profileQuery } from "@/features/profiles";
 
 export const Route = createFileRoute("/_app/profile/")({
-  loader: ({ context: { queryClient, api, user } }) => routeData(queryClient.ensureQueryData(profileQuery(api, user.id))),
+  // Never awaited: the page starts from what the session knows about the person (see `fromSession`), so the tab
+  // opens at once, with or without a connection. One's own profile can't be "not found".
+  loader: ({ context: { queryClient, api, user } }) => void queryClient.prefetchQuery(profileQuery(api, user.id)),
   component: MyProfile,
 });
 

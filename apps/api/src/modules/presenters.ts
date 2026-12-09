@@ -1,5 +1,5 @@
-import type { Badge, Club, ClubDetail, Recap, RecapGameRef, Game, Profile, RallySession, SessionUser, TrainingReview, UserSummary } from "@bb/contracts";
-import type { RecapView } from "@bb/application";
+import type { Badge, Club, ClubDetail, Recap, RecapGameRef, Game, Profile, RallySession, SessionUser, Standings, TrainingReview, UserSummary } from "@bb/contracts";
+import type { ClubStandings, RecapView } from "@bb/application";
 import {
   type Badge as BadgeEntity,
   type Club as ClubEntity,
@@ -120,6 +120,12 @@ export const presentRecap = ({ recap: r, player, club, people }: RecapView): Rec
       }
     : null,
 });
+
+export const presentStandings = (s: ClubStandings): Standings => {
+  const rows = (list: ClubStandings["singles"]) =>
+    list.map(({ playerId: _playerId, player, ...row }) => ({ ...row, player: { id: player.id, name: player.name, photoUrl: profileImageUrl(player.id, "photo", player.photoVersion) } }));
+  return { periodDays: s.periodDays, singles: rows(s.singles), doubles: rows(s.doubles) };
+};
 
 export const presentGame = (g: GameWithPlayers): Game => {
   const player = (p: GameWithPlayers["team1Players"][number]) => ({

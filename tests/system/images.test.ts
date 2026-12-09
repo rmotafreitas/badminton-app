@@ -217,6 +217,20 @@ describe("moving a field between backends", () => {
     expect(api.store.profiles.get(users[0]!.id)!.photo).toBe(`data:image/webp;base64,${Buffer.from([1, 1]).toString("base64")}`);
   });
 
+  it("the thumbnail is the same picture by another address; an unknown size is refused", async () => {
+    const { api, users } = world();
+    const version = api.store.profiles.get(users[0]!.id)!.photoVersion;
+    const base = `/api/media/profiles/${users[0]!.id}/photo/${version}`;
+    const headers = { cookie: api.sessionFor(users[2]!) };
+    const thumb = await api.request(`${base}?s=thumb`, { headers });
+    expect(thumb.status).toBe(200);
+    expect(thumb.headers.get("content-type")).toBe("image/webp");
+    expect(thumb.headers.get("cache-control")).toBe("private, max-age=31536000, immutable");
+    expect((await thumb.arrayBuffer()).byteLength).toBeGreaterThan(0);
+    expect((await api.request(`${base}?s=huge`, { headers })).status).toBe(422);
+    expect((await api.request(`${base}?s=thumb`)).status).toBe(401);
+  });
+
   it("unknown fields and a missing bucket are refused", async () => {
     const { move } = world();
     await expect(move.execute({ field: "profile.nope", to: "object", dryRun: true })).rejects.toThrow(/Unknown image field/);

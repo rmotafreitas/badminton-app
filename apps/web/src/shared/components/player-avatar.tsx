@@ -1,5 +1,5 @@
+import { useState } from "react";
 import { cn } from "@/shared/lib/utils";
-import { Avatar, AvatarFallback, AvatarImage } from "@/shared/ui/avatar";
 
 export function initials(name: string | null | undefined): string {
   const parts = (name ?? "").trim().split(/\s+/).filter(Boolean);
@@ -17,24 +17,47 @@ function tint(seed: string): string {
   return `oklch(0.9 0.06 ${hues[hash % hues.length]})`;
 }
 
+/** The 128 px copy of a photo (`?s=thumb`, see the API's media routes): a few kB instead of the 512 px original. */
+export const thumbnail = (url: string): string => (url.startsWith("/api/media/") && !url.includes("?") ? `${url}?s=thumb` : url);
+
+const layer = "absolute inset-0 size-full object-cover";
+
+/**
+ * A face, or initials on a tint. Lists ask for the thumbnail; `size="full"` (a profile's header) draws the thumbnail
+ * first, usually already on the phone from a list, and the full picture over it when it arrives.
+ * While a photo loads the circle shows only the tint: letters that flash and vanish read as a glitch.
+ */
 export function PlayerAvatar({
   name,
   photoUrl,
   id,
   className,
+  size = "thumb",
 }: {
   name: string | null | undefined;
   photoUrl: string | null | undefined;
   id?: string;
   className?: string;
+  size?: "thumb" | "full";
 }) {
+  const [failed, setFailed] = useState<string | null>(null);
+  const photo = photoUrl && failed !== photoUrl ? photoUrl : null;
   return (
-    <Avatar className={cn("size-9", className)}>
-      {photoUrl && <AvatarImage src={photoUrl} alt="" loading="lazy" decoding="async" />}
-      <AvatarFallback className="text-xs font-semibold text-emerald-950" style={{ background: tint(id ?? name ?? "") }}>
-        {initials(name)}
-      </AvatarFallback>
-    </Avatar>
+    <span
+      data-slot="avatar"
+      className={cn("relative flex size-9 shrink-0 items-center justify-center overflow-hidden rounded-full text-xs font-semibold text-emerald-950 select-none", className)}
+      style={{ background: tint(id ?? name ?? "") }}
+    >
+      {photo ? (
+        <>
+          <img src={thumbnail(photo)} alt="" loading={size === "thumb" ? "lazy" : "eager"} decoding="async" draggable={false} className={layer} onError={() => setFailed(photo)} />
+          {size === "full" && <img src={photo} alt="" decoding="async" draggable={false} className={layer} onError={(e) => e.currentTarget.remove()} />}
+        </>
+      ) : (
+        // The name is always written next to the face: read aloud, "BC Bruno Costa" is noise.
+        <span aria-hidden>{initials(name)}</span>
+      )}
+    </span>
   );
 }
 

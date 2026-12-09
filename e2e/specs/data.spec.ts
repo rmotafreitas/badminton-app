@@ -171,7 +171,7 @@ test("game scores are edited with the score grid; players don't get the Data are
   const { members } = (await (await api(`/clubs/${clubId}`)).json()) as { members: { id: string }[] };
   const created = await api("/games", {
     method: "POST",
-    data: { clubId, type: "SINGLES", team1PlayerIds: [members[0]!.id], team2PlayerIds: [members[1]!.id], team1Points: 21, team2Points: 9 },
+    data: { clubId, type: "SINGLES", team1PlayerIds: [members[0]!.id], team2PlayerIds: [members[1]!.id], team1Points: 21, team2Points: 9, confirmDuplicate: true },
   });
   expect(created.status()).toBe(200);
   await openDataTable(page, "Games");

@@ -7,6 +7,7 @@ import { useAppContext } from "@/app/context";
 import { Page, PageHeader } from "@/shared/components/page-header";
 import { TitleIcon } from "@/shared/components/icons";
 import { useDictionary, useLanguage } from "@/shared/i18n";
+import { useErrorMessage } from "@/shared/i18n/errors";
 import { formatDate, localDay, startOfWeek } from "@/shared/lib/format";
 import { tick } from "@/shared/lib/haptics";
 import { cn } from "@/shared/lib/utils";
@@ -58,6 +59,7 @@ function EffortCalendar({ reviews, selected, onSelect }: { reviews: TrainingRevi
 
 export function TrainingPage() {
   const dict = useDictionary().ui;
+  const say = useErrorMessage();
   const t = dict.training;
   const { lang } = useLanguage();
   const { api, queryClient } = useAppContext();
@@ -96,7 +98,7 @@ export function TrainingPage() {
     },
     onError: (error, _id, context) => {
       if (context?.previous) queryClient.setQueryData(trainingReviewsQuery(api).queryKey, context.previous);
-      toast.error(error.message);
+      toast.error(say(error));
     },
     onSuccess: () => toast.success(t.deleted),
     onSettled: () => void invalidateTraining(queryClient),

@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { useAppContext } from "@/app/context";
 import { ResponsiveSheet } from "@/shared/components/responsive-sheet";
 import { useDictionary } from "@/shared/i18n";
+import { useErrorMessage } from "@/shared/i18n/errors";
 import { fmt } from "@/shared/i18n/ui";
 import { cn } from "@/shared/lib/utils";
 import { Button } from "@/shared/ui/button";
@@ -109,6 +110,7 @@ const EMPTY: PersonalDetails = {
  */
 export function DetailsSheet({ sheet, userId, onClose }: { sheet: RegistrationSheet; userId?: string; onClose: () => void }) {
   const dict = useDictionary().ui;
+  const say = useErrorMessage();
   const t = dict.registration;
   const { api, queryClient } = useAppContext();
   const [person, setPerson] = useState<PersonalDetails>({ ...sheet.person });
@@ -172,7 +174,7 @@ export function DetailsSheet({ sheet, userId, onClose }: { sheet: RegistrationSh
             <FieldDescription>{t.guardianHint}</FieldDescription>
           )}
         </section>
-        {save.error && <p className="text-sm text-destructive">{save.error.message}</p>}
+        {save.error && <p className="text-sm text-destructive">{say(save.error)}</p>}
       </form>
     </ResponsiveSheet>
   );

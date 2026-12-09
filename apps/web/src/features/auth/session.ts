@@ -1,6 +1,7 @@
 import type { SessionUser } from "@bb/contracts";
 import { isUnavailable } from "@/app/api";
 import type { AppContext } from "@/app/context";
+import { wipeMediaCache } from "@/app/service-worker";
 import { readSession, sessionKey, sessionQuery, signOutRequest, writeSession } from "./api";
 import { sessionSnapshot } from "./snapshot";
 
@@ -68,7 +69,7 @@ async function forgetUserData({ queryClient, persistence }: AppContext) {
   sessionSnapshot.clear();
   writeSession(queryClient, null);
   await queryClient.cancelQueries();
-  await persistence.wipe();
+  await Promise.all([persistence.wipe(), wipeMediaCache()]);
   queryClient.clear();
   writeSession(queryClient, null);
 }
@@ -81,6 +82,9 @@ export async function startSession(context: AppContext, user: SessionUser) {
   await context.queryClient.cancelQueries({ queryKey: sessionKey, exact: true });
   writeSession(context.queryClient, user);
   await bindUser(context, user);
+  // Whatever this person saved offline before their session ended goes out now; anyone else's is not theirs to send.
+  await context.outbox.dropOthers(user.id).catch(() => undefined);
+  if (navigator.onLine) void context.outbox.flush(user.id);
 }
 
 /**
@@ -119,5 +123,7 @@ export async function expireSession(context: AppContext, invalidate: () => Promi
 /** Sign-out: the request first (best effort: offline still signs out locally), then the same cleanup. */
 export async function signOut(context: AppContext) {
   await signOutRequest(context.api).catch(() => undefined);
+  // An explicit sign-out leaves nothing of the person on the device, unsent writes included (a 401 keeps them).
+  await context.outbox.clear().catch(() => undefined);
   await forgetUserData(context);
 }

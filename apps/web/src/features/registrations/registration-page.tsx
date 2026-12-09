@@ -8,6 +8,7 @@ import { isApiError } from "@/app/api";
 import { Page, PageHeader } from "@/shared/components/page-header";
 import { TitleIcon } from "@/shared/components/icons";
 import { useDictionary, useLanguage } from "@/shared/i18n";
+import { useErrorMessage } from "@/shared/i18n/errors";
 import { fmt } from "@/shared/i18n/ui";
 import { formatDate } from "@/shared/lib/format";
 import { cn } from "@/shared/lib/utils";
@@ -69,6 +70,7 @@ export const missingCount = (sheet: RegistrationSheet) => PERSON_KEYS.filter((k)
 export function useDownloadForm(sheet: RegistrationSheet | undefined, userId?: string) {
   const { api, queryClient } = useAppContext();
   const t = useDictionary().ui.registration;
+  const say = useErrorMessage();
   return useMutation({
     mutationFn: async (categories: RegistrationCategory[]) => {
       if (!sheet) return;
@@ -78,7 +80,7 @@ export function useDownloadForm(sheet: RegistrationSheet | undefined, userId?: s
       await saveOrShare(await buildFormPdf(sheet, categories), fileName(sheet));
     },
     onSuccess: () => toast.success(t.downloaded),
-    onError: (e) => toast.error(e.message),
+    onError: (e) => toast.error(say(e)),
   });
 }
 
@@ -160,6 +162,7 @@ export function RegistrationView({ sheet, userId }: { sheet: RegistrationSheet; 
 /** The member's own registration: their details, the boxes, and the form to print. */
 export function RegistrationPage() {
   const dict = useDictionary().ui;
+  const say = useErrorMessage();
   const t = dict.registration;
   const { api, queryClient } = useAppContext();
   const sheet = useQuery(myRegistrationQuery(api));
@@ -170,7 +173,7 @@ export function RegistrationPage() {
       toast.success(t.erased);
       void queryClient.invalidateQueries({ queryKey: registrationKeys.me() });
     },
-    onError: (e) => toast.error(e.message),
+    onError: (e) => toast.error(say(e)),
   });
 
   if (sheet.error && isApiError(sheet.error, 422)) {

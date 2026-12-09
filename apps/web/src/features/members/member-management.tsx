@@ -9,6 +9,7 @@ import { ResponsiveSheet } from "@/shared/components/responsive-sheet";
 import { RolesInput } from "@/shared/components/roles-input";
 import { hasRole, useSessionUser } from "@/features/auth";
 import { useDictionary } from "@/shared/i18n";
+import { useErrorMessage } from "@/shared/i18n/errors";
 import { fmt } from "@/shared/i18n/ui";
 import {
   AlertDialog,
@@ -29,6 +30,7 @@ import { Spinner } from "@/shared/ui/spinner";
 /** Add someone by email or phone. An unknown address becomes an invite: they join on their first sign-in. */
 export function AddMemberSheet({ club, open, onOpenChange }: { club: ClubDetail; open: boolean; onOpenChange: (open: boolean) => void }) {
   const dict = useDictionary().ui;
+  const say = useErrorMessage();
   const viewer = useSessionUser();
   const { api, queryClient } = useAppContext();
   const [name, setName] = useState("");
@@ -89,7 +91,7 @@ export function AddMemberSheet({ club, open, onOpenChange }: { club: ClubDetail;
           <FieldLabel>{dict.members.roles}</FieldLabel>
           <RolesInput value={roles} onChange={setRoles} canGrantSystemAdmin={hasRole(viewer, "SYSTEM_ADMIN")} />
         </Field>
-        {add.error && <p className="text-sm text-destructive">{add.error.message}</p>}
+        {add.error && <p className="text-sm text-destructive">{say(add.error)}</p>}
       </form>
     </ResponsiveSheet>
   );
@@ -97,6 +99,7 @@ export function AddMemberSheet({ club, open, onOpenChange }: { club: ClubDetail;
 
 function RolesSheet({ club, member, onClose }: { club: ClubDetail; member: ClubMember; onClose: () => void }) {
   const dict = useDictionary().ui;
+  const say = useErrorMessage();
   const viewer = useSessionUser();
   const { api, queryClient } = useAppContext();
   const [roles, setRoles] = useState<Role[]>([...member.roles]);
@@ -122,7 +125,7 @@ function RolesSheet({ club, member, onClose }: { club: ClubDetail; member: ClubM
     >
       <div className="space-y-3">
         <RolesInput value={roles} onChange={setRoles} canGrantSystemAdmin={hasRole(viewer, "SYSTEM_ADMIN")} />
-        {save.error && <p className="text-sm text-destructive">{save.error.message}</p>}
+        {save.error && <p className="text-sm text-destructive">{say(save.error)}</p>}
       </div>
     </ResponsiveSheet>
   );
@@ -131,6 +134,7 @@ function RolesSheet({ club, member, onClose }: { club: ClubDetail; member: ClubM
 /** The ⋯ menu on a roster row: change roles, remove from the club. */
 export function MemberActions({ club, member }: { club: ClubDetail; member: ClubMember }) {
   const dict = useDictionary().ui;
+  const say = useErrorMessage();
   const { api, queryClient } = useAppContext();
   const [editing, setEditing] = useState(false);
   const [removing, setRemoving] = useState(false);
@@ -141,7 +145,7 @@ export function MemberActions({ club, member }: { club: ClubDetail; member: Club
       toast.success(fmt(dict.members.removed, { name }));
       void invalidateClubs(queryClient);
     },
-    onError: (e) => toast.error(e.message),
+    onError: (e) => toast.error(say(e)),
   });
   return (
     <>
