@@ -1,4 +1,5 @@
 import { AUTH_PROVIDERS, RALLY_FORMATS, type Role } from "@bb/domain";
+import { AUDIT_ACTION_KEYS, AUDIT_ACTIONS, AUDIT_TARGETS } from "@/audit";
 
 /**
  * The Data screens' table definitions: one entry per collection, in the spirit of a column config file. Each field
@@ -31,7 +32,9 @@ export type FieldType =
   /** A game's sets: `{ team1Score, team2Score }[]`. */
   | "sets"
   | "bytes"
-  | "seconds";
+  | "seconds"
+  /** An audit entry's changed fields: `{ field, from, to }[]`, values as text (null: none, or not recorded). */
+  | "changes";
 
 export interface Label {
   readonly en: string;
@@ -75,6 +78,8 @@ export interface TableAccess {
   readonly editFields?: readonly string[];
   /** What "delete" means for this role, when it isn't a delete (e.g. "Remove from club"). */
   readonly deleteLabel?: Label;
+  /** Fields this role doesn't see (not sent, not filterable). */
+  readonly hiddenFields?: readonly string[];
 }
 
 /**
@@ -116,6 +121,8 @@ export interface TableDef {
   readonly deleteHint?: Label;
   readonly views?: readonly ViewDef[];
   readonly related?: readonly RelatedDef[];
+  /** False: no export (the audit trail stays where it is). */
+  readonly exportable?: boolean;
 }
 
 export const TABLE_KEYS = [
@@ -128,6 +135,7 @@ export const TABLE_KEYS = [
   "authSessions",
   "signInCodes",
   "rateLimits",
+  "auditEvents",
 ] as const;
 export type TableKey = (typeof TABLE_KEYS)[number];
 
@@ -159,6 +167,7 @@ export const TABLES: readonly TableDef[] = [
     related: [
       { table: "users", fields: ["clubId"] },
       { table: "games", fields: ["clubId"] },
+      { table: "auditEvents", fields: ["clubId"] },
     ],
     deleteHint: L(
       "Members are moved out of the club. Clubs with recorded games can't be deleted.",
@@ -216,6 +225,7 @@ export const TABLES: readonly TableDef[] = [
       { table: "trainingReviews", fields: ["userId"] },
       { table: "authMethods", fields: ["userId"] },
       { table: "authSessions", fields: ["userId"] },
+      { table: "auditEvents", fields: ["actorId", "subjectId"] },
     ],
     deleteHint: L(
       "Accounts with games or recordings can't be deleted: deactivate them instead. In a club, this removes the person from the club; their games stay.",
@@ -415,6 +425,75 @@ export const TABLES: readonly TableDef[] = [
     ],
     access: systemOnly,
     deleteHint: L("Deleting a window lets that address try again at once.", "Apagar deixa esse endereço tentar de novo já."),
+  },
+  {
+    // The audit trail: read-only for everyone, never exported. Club admins see their club's entries, without addresses.
+    key: "auditEvents",
+    label: L("Audit trail", "Registo de atividade"),
+    icon: "history",
+    titleField: "action",
+    defaultSort: { field: "at", dir: "desc" },
+    clubField: "clubId",
+    exportable: false,
+    fields: [
+      { key: "at", label: L("When", "Quando"), type: "datetime", list: true, sort: true },
+      {
+        key: "action",
+        label: L("What", "O quê"),
+        type: "enum",
+        options: AUDIT_ACTION_KEYS,
+        optionLabels: Object.fromEntries(AUDIT_ACTION_KEYS.map((k) => [k, L(AUDIT_ACTIONS[k].en, AUDIT_ACTIONS[k].pt)])),
+        list: true,
+        filter: true,
+      },
+      { key: "actorId", label: L("By", "Por"), type: "ref", ref: "users", list: true, filter: true },
+      { key: "subjectId", label: L("About", "Sobre"), type: "ref", ref: "users", list: true, filter: true },
+      { key: "detail", label: L("Detail", "Detalhe"), type: "text", list: true, search: true },
+      { key: "clubId", label: L("Club", "Clube"), type: "ref", ref: "clubs", filter: true },
+      { key: "changes", label: L("Changes", "Alterações"), type: "changes" },
+      {
+        key: "kind",
+        label: L("Kind", "Tipo"),
+        type: "enum",
+        options: ["data", "access"],
+        optionLabels: { data: L("Data change", "Alteração de dados"), access: L("Access", "Acesso") },
+        filter: true,
+      },
+      {
+        key: "targetTable",
+        label: L("Record", "Registo"),
+        type: "enum",
+        options: AUDIT_TARGETS,
+        optionLabels: {
+          users: L("Member", "Membro"),
+          clubs: L("Club", "Clube"),
+          games: L("Game", "Jogo"),
+          registrations: L("Registration", "Inscrição"),
+          seasons: L("Season", "Época"),
+          authSessions: L("Session", "Sessão"),
+          authMethods: L("Sign-in method", "Método de entrada"),
+          signInCodes: L("Sign-in code", "Código de entrada"),
+          rateLimits: L("Rate limit", "Limite de tentativas"),
+          rallySessions: L("Recording", "Gravação"),
+          trainingReviews: L("Training review", "Avaliação de treino"),
+        },
+      },
+      { key: "targetId", label: L("Record id", "Id do registo"), type: "text" },
+      { key: "ip", label: L("IP address", "Endereço IP"), type: "text", search: true },
+      { key: "requestId", label: L("Request id", "Id do pedido"), type: "text", search: true },
+      { key: "expiresAt", label: L("Kept until", "Guardado até"), type: "datetime" },
+    ],
+    access: {
+      SYSTEM_ADMIN: { scope: "all" },
+      CLUB_ADMIN: { scope: "club", hiddenFields: ["ip", "requestId"] },
+    },
+    views: [
+      { key: "last7Days", label: L("Last 7 days", "Últimos 7 dias"), where: [{ field: "at", after: -7 }] },
+      { key: "dataChanges", label: L("Data changes", "Alterações de dados"), where: [{ field: "kind", is: "data" }] },
+      { key: "access", label: L("Access", "Acessos"), where: [{ field: "kind", is: "access" }] },
+      { key: "failedSignIns", label: L("Failed sign-ins", "Entradas falhadas"), where: [{ field: "action", is: "signin.failed" }] },
+      { key: "detailsViewed", label: L("Personal details opened", "Dados pessoais consultados"), where: [{ field: "action", is: "details.viewed" }] },
+    ],
   },
 ];
 

@@ -18,7 +18,7 @@ import {
 } from "@bb/contracts";
 import { Elysia } from "elysia";
 import { z } from "zod";
-import { type Authentication, appendSetCookie, clearedLegacyCookies, clearedSessionCookie, clientIp, sessionCookie } from "@/http";
+import { type Authentication, appendSetCookie, clearedLegacyCookies, clearedSessionCookie, clientIp, currentRequestId, sessionCookie } from "@/http";
 import type { ApiDeps } from "@/modules/deps";
 import { presentSessionUser, presentUserSummary } from "@/modules/presenters";
 
@@ -48,7 +48,11 @@ export function identityRoutes(auth: Authentication, deps: ApiDeps) {
       .post(
         "/auth/sign-in/complete",
         async ({ body, request, set }) => {
-          const issued = await deps.completeSignIn.execute(body, { userAgent: request.headers.get("user-agent"), ip: clientIp(request) });
+          const issued = await deps.completeSignIn.execute(body, {
+            userAgent: request.headers.get("user-agent"),
+            ip: clientIp(request),
+            requestId: currentRequestId(set),
+          });
           appendSetCookie(
             set,
             sessionCookie(issued.token, issued.expiresAt, deps.clock.now()),
@@ -86,6 +90,15 @@ export function identityRoutes(auth: Authentication, deps: ApiDeps) {
         ({ actor, params }) => deps.endUserSessions.execute({ actor, userId: params.id }),
         { auth: true, params: IdParamsSchema, response: { 200: EndedSessionsSchema, ...adminErrors } },
       )
+      // GDPR erasure keeping the account for its games (system admins). Can't be undone.
+      .post(
+        "/users/:id/anonymise",
+        async ({ actor, params, status }) => {
+          await deps.anonymiseAccount.execute({ actor, userId: params.id });
+          return status(204, undefined);
+        },
+        { auth: true, params: IdParamsSchema, response: { 204: z.void(), ...adminErrors } },
+      )
       .post(
         "/auth/password-link/inspect",
         async ({ body, request }) => {
@@ -100,6 +113,7 @@ export function identityRoutes(auth: Authentication, deps: ApiDeps) {
           const issued = await deps.usePasswordLink.execute(body, {
             ip: clientIp(request) ?? "unknown",
             userAgent: request.headers.get("user-agent"),
+            requestId: currentRequestId(set),
           });
           appendSetCookie(set, sessionCookie(issued.token, issued.expiresAt, deps.clock.now()), ...clearedLegacyCookies(request.headers.get("cookie")));
           return { user: presentSessionUser(issued.user) };

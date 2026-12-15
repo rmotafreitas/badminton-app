@@ -40,3 +40,6 @@ export interface VerifiedIdentity {
   readonly phone?: string;
   readonly name?: string;
 }
+
+/** The name an anonymised account keeps, so games and ratings still read as someone's. */
+export const ANONYMOUS_NAME = "Deleted player";

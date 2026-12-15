@@ -41,6 +41,11 @@ export interface UserRepository {
   updateAccount(userId: string, changes: AccountChanges): Promise<void>;
   /** Stores a new password hash and when it was set. */
   setPassword(userId: string, passwordHash: string, at: Date): Promise<void>;
+  /**
+   * The right to erasure, keeping the account so games and ratings stay whole: contact, password and sign-in methods
+   * go, the profile keeps only `name`, roles become player, and the account is deactivated.
+   */
+  anonymise(userId: string, name: string): Promise<void>;
   /** Deletes the account with its profile, sign-in methods, sessions and training reviews. */
   delete(userId: string): Promise<void>;
   /** Records that the account was used ("last seen"). */

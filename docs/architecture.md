@@ -198,7 +198,8 @@ plus create / update / delete and which fields that role may set. Players see no
   games → `UpdateGame`/`DeleteGame` (date, score, type and players, with the registering checks; ratings replay); recordings → `ModerateRallySession` (the owner's pin limit holds);
   training reviews → `RemoveTrainingReview`. Fields a role may not set are a 400, not silently dropped.
   **Exception:** housekeeping tables with no rules of their own (sessions, sign-in methods, sign-in codes, rate-limit
-  windows) are deleted directly through the session repository / `RecordStore.remove`.
+  windows) are deleted directly through the session repository / `RecordStore.remove`; `DataTables` writes their
+  audit entries itself. The audit trail table has no handler at all: nobody writes to it here.
 - **Add a table:** an entry in `TABLES`, a mapping in `PrismaRecordStore` (and the fake in `@bb/testing`), and a handler
   if anything can be changed. The web renders it with no further code.
 
@@ -263,7 +264,41 @@ the admin's own).
   written mid-backup may or may not be in it.
 - **Restore**: `bun run db:push` on the target, then `bun run db:restore <zip> --dry-run`, then without it. It refuses a
   collection that already has documents unless `--drop`. `mongoimport` also reads the files (see the zip's README).
-- Pages are throttled (3000 an hour per person) and the start of each backup is logged.
+- Pages are throttled (3000 an hour per person) and the start of each backup is logged and goes in the audit trail.
+
+### Audit trail
+
+Who changed what, when, and who got in (GitHub issue #4). `AuditEvent` documents, append-only, written by the **use
+cases** through `Auditor` (`application/audit/`), so the app's own pages and the Data screens are covered once.
+
+- **What**: `AUDIT_ACTIONS` lists every action with its kind and en/pt label. `data` (kept **5 years**): accounts and
+  members (created, edited, roles, removed, moved, deleted, anonymised), clubs, game edits and deletes, personal
+  details edited by someone else or erased, registrations (received / approved / notes, signed scan uploaded or
+  removed, deleted), the form text, seasons and categories, and Data-screen housekeeping (recordings, training reviews,
+  sign-in methods, codes, rate limits). `access` (kept **2 years**): sign-ins (good, wrong, deactivated), set-password
+  links created and used, own password changed, sessions ended by an admin or for everyone, personal details or a
+  signed scan opened by someone else (details: at most once an hour per admin and member), exports, backups.
+- **Each entry**: when, who (`actorId`), about whom (`subjectId`), the club (`clubId`: its admins see it), the record
+  (`targetTable`/`targetId`), a short `detail` (a game's day and score, a season, a sign-in method), the changed fields
+  `{ field: { from, to } }`, and the request's id and address (the auth macro puts them on the `Actor`). An edit that
+  changes nothing isn't recorded. **Never** a secret, and personal details (`MemberDetails`) are named without their
+  values. A failed write is logged and swallowed: the action already happened.
+- **Failed sign-ins** are recorded only when the credential was actually checked: one refused by a rate limit isn't,
+  so a flood can't write without limit.
+- **Reading it**: the "Audit trail" Data table (`auditEvents`), read-only for everyone, with views (last 7 days, data
+  changes, access, failed sign-ins, personal details opened) and a link from every member's and club's sheet. System
+  admins see everything; club admins their club's entries, without the address and request id (`hiddenFields`: not
+  sent, not searchable). It is never exported (`exportable: false` → 403 `not_exportable`).
+- **Pruning**: the daily cron deletes entries past `expiresAt`.
+- **Anonymise** (`AnonymiseAccount`, `POST /api/users/:id/anonymise`, system admins, press-and-hold on the member's
+  sheet): GDPR erasure for someone with history. The account stays, named "Deleted player", so games and ratings stay
+  whole; email, phone, password, sign-in methods, sessions and links, picture and profile, personal details,
+  registrations and their scans go, and it is deactivated. Their past entries are scrubbed (`AuditLog.scrub`: entries
+  about them lose changes, detail and address; entries they made lose the address), then the anonymisation itself is
+  recorded. Deleting an account scrubs the same way. Rally recordings and training reviews are kept.
+
+**Deploying the audit trail:** `bun run db:push` (the `AuditEvent` collection and its indexes). Nothing to migrate: the
+trail starts empty.
 
 ## Web
 

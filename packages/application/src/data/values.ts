@@ -85,6 +85,8 @@ export function parseValue(field: FieldDef, raw: unknown): RecordValue {
       return sets(field, raw);
     case "image":
       throw bad(field, "send images as files.");
+    case "changes":
+      throw bad(field, "read-only.");
   }
 }
 

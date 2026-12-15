@@ -1,4 +1,5 @@
 import { type Actor, BadRequest, canSeeContactDetails, Forbidden, isObjectId, NotFound, ROLES, type Role } from "@bb/domain";
+import { type AuditAction, type Auditor, type AuditTarget, changesBetween } from "@/audit";
 import type { AddClubMember, CreateClub, DeleteClub, RemoveClubMember, UpdateClub, UpdateClubMember } from "@/clubs";
 import type { DeleteGame, UpdateGame } from "@/games";
 import type { CreateAccount, DeleteAccount, SessionRepository, UpdateAccount } from "@/identity";
@@ -38,6 +39,7 @@ interface TableHandler {
 export interface DataDeps {
   readonly store: RecordStore;
   readonly clock: Clock;
+  readonly audit: Auditor;
   readonly sessions: Pick<SessionRepository, "delete">;
   readonly removeTrainingReview: RemoveTrainingReview;
   readonly moderateRallySession: ModerateRallySession;
@@ -142,6 +144,19 @@ function handlers(deps: DataDeps): Partial<Record<TableKey, TableHandler>> {
   };
 }
 
+/**
+ * Deletes on tables whose use case doesn't record them itself (housekeeping rows, moderation): the Data screens do.
+ * The others (members, clubs, games) are recorded by their use cases.
+ */
+const DELETE_AUDIT: Partial<Record<TableKey, AuditAction>> = {
+  authSessions: "sessions.ended",
+  authMethods: "signin_method.deleted",
+  signInCodes: "signin_code.deleted",
+  rateLimits: "rate_limit.deleted",
+  rallySessions: "recording.deleted",
+  trainingReviews: "training_review.deleted",
+};
+
 // ── What a caller sees ───────────────────────────────────────────────────────
 
 export interface TableView {
@@ -150,6 +165,7 @@ export interface TableView {
   /** Tables pointing at a row that this caller may open. */
   readonly related: readonly { readonly table: TableKey; readonly label: Label }[];
   readonly scope: "all" | "club";
+  readonly canExport: boolean;
   readonly canCreate: boolean;
   readonly canUpdate: boolean;
   readonly canDelete: boolean;
@@ -169,14 +185,17 @@ function resolve(actor: Actor, key: string) {
 function view(actor: Actor, def: TableDef, access: TableAccess, handler: TableHandler | undefined): TableView {
   const create = handler?.create ? editableFields(def, access, "create") : [];
   const edit = handler?.update ? editableFields(def, access, "edit") : [];
+  const hidden = access.hiddenFields ?? [];
   return {
-    def,
+    // Fields this role doesn't see aren't sent at all (their values are left out of rows with them).
+    def: hidden.length ? { ...def, fields: def.fields.filter((f) => !hidden.includes(f.key)) } : def,
     views: (def.views ?? []).map((v) => ({ key: v.key, label: v.label })),
     related: (def.related ?? []).flatMap((r) => {
       const child = tableDef(r.table);
       return child && accessFor(child, actor.roles, actor.clubId) ? [{ table: r.table, label: child.label }] : [];
     }),
     scope: access.scope,
+    canExport: def.exportable !== false,
     canCreate: create.length > 0,
     canUpdate: edit.length > 0,
     canDelete: !!access.delete && !!handler?.delete,
@@ -313,7 +332,7 @@ export class DataTables {
       of = parent.of;
     }
     const term = input.q?.trim().slice(0, 100);
-    const fields = def.fields.filter(searchable).map((f) => f.key);
+    const fields = def.fields.filter((f) => searchable(f) && !access.hiddenFields?.includes(f.key)).map((f) => f.key);
     const { rows, total } = await this.deps.store.list(def.key, {
       where,
       conditions,
@@ -337,11 +356,23 @@ export class DataTables {
    * One page of an export: pages are bigger than the list's, so the browser builds the file from a few requests. The
    * same access, scope, view and filters apply.
    */
-  exportPage(input: ListInput): Promise<RecordPage> {
+  async exportPage(input: ListInput): Promise<RecordPage> {
+    const { def, access } = resolve(input.actor, input.table);
+    if (def.exportable === false) throw new Forbidden("This table can't be exported.", "not_exportable");
     const pageSize = Math.min(Math.max(Math.trunc(input.pageSize ?? EXPORT_PAGE_SIZE), 1), EXPORT_PAGE_SIZE);
     const page = Math.max(Math.trunc(input.page ?? 1), 1);
     if ((page - 1) * pageSize >= MAX_EXPORT_ROWS) throw new BadRequest(`Exports stop at ${MAX_EXPORT_ROWS} rows.`, "export_too_big");
-    return this.list({ ...input, page, pageSize }, EXPORT_PAGE_SIZE);
+    const result = await this.list({ ...input, page, pageSize }, EXPORT_PAGE_SIZE);
+    // One entry per export: its first page.
+    if (page === 1) {
+      await this.deps.audit.record({
+        action: "data.exported",
+        actor: input.actor,
+        clubId: access.scope === "club" ? input.actor.clubId : null,
+        detail: [def.key, input.view, input.of && `${input.of.table}:${input.of.id}`].filter(Boolean).join(" · ") + ` (${result.total})`,
+      });
+    }
+    return result;
   }
 
   async get({ actor, table, id }: { actor: Actor; table: string; id: string }) {
@@ -441,11 +472,20 @@ export class DataTables {
 
   async update({ actor, table, id, values }: { actor: Actor; table: string; id: string; values: Record<string, unknown> }) {
     const { def, access } = resolve(actor, table);
-    await this.get({ actor, table, id }); // existence + scope
+    const { row } = await this.get({ actor, table, id }); // existence + scope
     const handler = this.handlers[def.key];
     const fields = editableFields(def, access, "edit");
     if (!handler?.update || fields.length === 0) throw new Forbidden();
-    await handler.update({ actor, access }, id, parseValues(fields, values, "edit"));
+    const parsed = parseValues(fields, values, "edit");
+    await handler.update({ actor, access }, id, parsed);
+    if (def.key === "rallySessions") {
+      const pick = (v: Values) => ({ title: v.title as string | null | undefined, pinned: v.pinned as boolean | undefined });
+      const changes = changesBetween(pick(row.values as Values), pick(parsed));
+      if (changes) {
+        const ownerId = (row.values.ownerId as string | null) ?? null;
+        await this.deps.audit.record({ action: "recording.updated", actor, subjectId: ownerId, target: { table: "rallySessions", id }, changes });
+      }
+    }
     return this.get({ actor, table, id });
   }
 
@@ -466,10 +506,16 @@ export class DataTables {
 
   async delete({ actor, table, id }: { actor: Actor; table: string; id: string }): Promise<void> {
     const { def, access } = resolve(actor, table);
-    await this.get({ actor, table, id });
+    const { row } = await this.get({ actor, table, id });
     const handler = this.handlers[def.key];
     if (!access.delete || !handler?.delete) throw new Forbidden();
+    const label = (await this.deps.store.labels(def.key, [id])).get(id) ?? null;
     await handler.delete({ actor, access }, id);
+    const action = DELETE_AUDIT[def.key];
+    if (action) {
+      const owner = (row.values.userId ?? row.values.ownerId ?? null) as string | null;
+      await this.deps.audit.record({ action, actor, subjectId: owner, target: { table: def.key as AuditTarget, id }, detail: label });
+    }
   }
 
   /** Rows of `table` matching `q`, as `{ id, label }`, for reference pickers and filters. */

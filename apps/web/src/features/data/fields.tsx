@@ -1,5 +1,21 @@
-import type { DataField, DataRow, DataTable, DataValue, Label, Role } from "@bb/contracts";
-import { BuildingsIcon, CalendarCheckIcon, CheckIcon, DatabaseIcon, EnvelopeSimpleIcon, GaugeIcon, KeyIcon, MinusIcon, MonitorIcon, TrophyIcon, UsersIcon, VideoCameraIcon, type Icon } from "@phosphor-icons/react";
+import type { DataChange, DataField, DataRow, DataTable, DataValue, Label, Role } from "@bb/contracts";
+import {
+  ArrowRightIcon,
+  BuildingsIcon,
+  CalendarCheckIcon,
+  CheckIcon,
+  ClockCounterClockwiseIcon,
+  DatabaseIcon,
+  EnvelopeSimpleIcon,
+  GaugeIcon,
+  type Icon,
+  KeyIcon,
+  MinusIcon,
+  MonitorIcon,
+  TrophyIcon,
+  UsersIcon,
+  VideoCameraIcon,
+} from "@phosphor-icons/react";
 import { PlayerAvatar } from "@/shared/components/player-avatar";
 import { useDictionary, useLanguage } from "@/shared/i18n";
 import { cn } from "@/shared/lib/utils";
@@ -17,6 +33,7 @@ const ICONS: Record<string, Icon> = {
   monitor: MonitorIcon,
   mail: EnvelopeSimpleIcon,
   gauge: GaugeIcon,
+  history: ClockCounterClockwiseIcon,
 };
 export const tableIcon = (icon: string): Icon => ICONS[icon] ?? DatabaseIcon;
 
@@ -35,6 +52,27 @@ export const optionLabel = (field: DataField, value: string, lang: "en" | "pt") 
 
 type Sets = { team1Score: number; team2Score: number }[];
 
+/** An audit entry's changed field as it reads: its name in the UI language, and its values (yes / no for flags). */
+export function useChangeText() {
+  const dict = useDictionary().ui;
+  const value = (v: string | null) => (v === "true" ? dict.data.yes : v === "false" ? dict.data.no : (v ?? ""));
+  const names = dict.data.changeFields as Record<string, string>;
+  // "guardian.nif" reads "Guardian: Tax number (NIF)".
+  const field = (key: string) => {
+    const [head, rest] = key.split(".", 2);
+    return rest ? `${names[head!] ?? head}: ${names[rest] ?? rest}` : (names[key] ?? key);
+  };
+  return {
+    field,
+    value,
+    line(c: DataChange) {
+      const name = field(c.field);
+      if (c.from === null && c.to === null) return name;
+      return `${name}: ${value(c.from) || "—"} → ${value(c.to) || "—"}`;
+    },
+  };
+}
+
 const bytes = (n: number) => (n >= 1e9 ? `${(n / 1e9).toFixed(1)} GB` : n >= 1e6 ? `${(n / 1e6).toFixed(1)} MB` : `${Math.round(n / 1e3)} kB`);
 const seconds = (n: number) => `${Math.floor(n / 60)}:${String(Math.round(n % 60)).padStart(2, "0")}`;
 
@@ -42,6 +80,7 @@ const seconds = (n: number) => `${Math.floor(n / 60)}:${String(Math.round(n % 60
 export function useFormatValue() {
   const dict = useDictionary().ui;
   const label = useLabel();
+  const change = useChangeText();
   return (field: DataField, value: DataValue | undefined, refs: Refs): string => {
     if (value === null || value === undefined || value === "") return "";
     switch (field.type) {
@@ -71,6 +110,8 @@ export function useFormatValue() {
         return (value as Sets).map((s) => `${s.team1Score}–${s.team2Score}`).join("  ");
       case "image":
         return "";
+      case "changes":
+        return (value as DataChange[]).map(change.line).join("; ");
       default:
         return String(value);
     }
@@ -127,8 +168,30 @@ export function FieldValue({ field, row, refs, title, className }: { field: Data
       </Badge>
     );
   }
+  if (field.type === "changes") return <Changes changes={value as DataChange[]} className={className} />;
   const numeric = ["number", "integer", "bytes", "seconds"].includes(field.type);
   return <span className={cn(numeric && "tabular", field.type === "sets" && "tabular font-medium", className)}>{format(field, value, refs)}</span>;
+}
+
+/** Field by field: from → to. A private field (personal details) shows only its name. */
+function Changes({ changes, className }: { changes: DataChange[]; className?: string }) {
+  const text = useChangeText();
+  return (
+    <ul className={cn("space-y-1 text-left", className)}>
+      {changes.map((c) => (
+        <li key={c.field}>
+          <span className="font-medium">{text.field(c.field)}</span>
+          {(c.from !== null || c.to !== null) && (
+            <span className="ml-1 inline-flex flex-wrap items-center gap-1 text-muted-foreground">
+              <span className="line-through decoration-muted-foreground/50">{text.value(c.from) || "—"}</span>
+              <ArrowRightIcon className="size-3" />
+              <span className="text-foreground">{text.value(c.to) || "—"}</span>
+            </span>
+          )}
+        </li>
+      ))}
+    </ul>
+  );
 }
 
 function Empty() {

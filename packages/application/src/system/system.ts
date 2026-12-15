@@ -1,4 +1,5 @@
 import { type Actor, BadRequest, Forbidden, isObjectId, isSystemAdmin } from "@bb/domain";
+import type { Auditor } from "@/audit";
 import type { SessionRepository } from "@/identity/ports";
 import { type Clock, enforceRateLimit, type HealthProbe, type Logger, type RateLimiter } from "@/shared";
 import type { BackupPage, BackupSource } from "./ports";
@@ -18,6 +19,7 @@ export const BACKUP_COLLECTIONS = [
   "MemberDetails",
   "Registration",
   "Season",
+  "AuditEvent",
   "OrphanedObject",
 ] as const;
 export type BackupCollection = (typeof BACKUP_COLLECTIONS)[number];
@@ -75,26 +77,30 @@ export class GetSystemOverview {
 
 /** One page of one collection of a backup. The browser asks for every page and zips them. */
 export class ReadBackupPage {
-  constructor(private readonly deps: { backups: BackupSource; limiter: RateLimiter; logger: Logger }) {}
+  constructor(private readonly deps: { backups: BackupSource; limiter: RateLimiter; logger: Logger; audit: Auditor }) {}
 
   async execute({ actor, collection, after }: { actor: Actor; collection: string; after?: string | null }): Promise<BackupPage> {
     systemAdminOnly(actor);
     if (!isBackupCollection(collection)) throw new BadRequest("That collection isn't part of a backup.", "unknown_collection");
     if (after && !isObjectId(after)) throw new BadRequest("Invalid page.", "invalid_cursor");
     await enforceRateLimit(this.deps.limiter, `backup:${actor.userId}`, 3600, BACKUP_PAGES_PER_HOUR);
-    if (!after && collection === BACKUP_COLLECTIONS[0]) this.deps.logger.info("backup started", { userId: actor.userId });
+    if (!after && collection === BACKUP_COLLECTIONS[0]) {
+      this.deps.logger.info("backup started", { userId: actor.userId });
+      await this.deps.audit.record({ action: "backup.downloaded", actor });
+    }
     return this.deps.backups.page(collection, after ?? null, BACKUP_PAGE_BYTES);
   }
 }
 
 /** Signs everyone out (a leaked device, a security scare). The person asking stays signed in. */
 export class EndAllSessions {
-  constructor(private readonly deps: { sessions: SessionRepository; logger: Logger }) {}
+  constructor(private readonly deps: { sessions: SessionRepository; logger: Logger; audit: Auditor }) {}
 
   async execute({ actor }: { actor: Actor }): Promise<{ ended: number }> {
     systemAdminOnly(actor);
     const ended = await this.deps.sessions.deleteAll(actor.sessionId);
     this.deps.logger.warn("all sessions ended", { userId: actor.userId, ended });
+    await this.deps.audit.record({ action: "sessions.ended_all", actor, detail: String(ended) });
     return { ended };
   }
 }

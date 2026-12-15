@@ -3,6 +3,8 @@ import type { FakeStore } from "./fakes";
 
 type Values = Record<string, RecordValue>;
 
+const text = (v: unknown): string | null => (v === undefined || v === null ? null : Array.isArray(v) ? v.join(", ") : String(v));
+
 /** Each table's rows, built from the shared fake store (sign-in methods and rate limits aren't modelled: empty). */
 function rowsOf(store: FakeStore, table: TableKey): RecordRow[] {
   const rows = (items: Iterable<{ id: string } & object>, map: (item: never) => Values) =>
@@ -68,6 +70,25 @@ function rowsOf(store: FakeStore, table: TableKey): RecordRow[] {
       return [...store.sessions.values()].map((s) => ({ id: s.id, values: { userId: s.userId, userAgent: null, expiresAt: s.expiresAt, createdAt: null } }));
     case "signInCodes":
       return [...store.challenges.values()].map((c) => ({ id: c.id, values: { target: c.target, type: c.kind, used: c.used, expiresAt: c.expiresAt, createdAt: null } }));
+    case "auditEvents":
+      return store.audit.map((e) => ({
+        id: e.id,
+        values: {
+          at: e.at,
+          kind: e.kind,
+          action: e.action,
+          actorId: e.actorId,
+          subjectId: e.subjectId,
+          clubId: e.clubId,
+          targetTable: e.targetTable,
+          targetId: e.targetId,
+          detail: e.detail,
+          changes: Object.entries(e.changes ?? {}).map(([field, c]) => ({ field, from: text(c.from), to: text(c.to) })),
+          ip: e.ip,
+          requestId: e.requestId,
+          expiresAt: e.expiresAt,
+        },
+      }));
     case "authMethods":
     case "rateLimits":
       return [];

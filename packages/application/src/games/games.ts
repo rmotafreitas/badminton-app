@@ -31,6 +31,7 @@ import {
   type Standing,
   visibleClubGames,
 } from "@bb/domain";
+import { type Auditor, changesBetween } from "@/audit";
 import type { UserRepository } from "@/identity";
 import type { Clock, Logger } from "@/shared";
 import type { GameChanges, GameRepository, PlayerDirectory } from "./ports";
@@ -117,7 +118,19 @@ interface Deps {
   readonly players: PlayerDirectory;
   readonly ratings: RatingService;
   readonly clock: Clock;
+  readonly audit: Auditor;
 }
+
+/** How a game reads in the audit trail: its day and type, and its fields as plain values. */
+const gameDetail = (game: Pick<Game, "playedAt" | "type">) => `${game.playedAt.toISOString().slice(0, 10)} · ${game.type.toLowerCase()}`;
+const score = (sets: readonly GameSet[]) => sets.map((s) => `${s.team1Score}-${s.team2Score}`).join(" ");
+const auditedGame = (g: Partial<Pick<Game, "playedAt" | "type" | "team1PlayerIds" | "team2PlayerIds" | "sets">>) => ({
+  playedAt: g.playedAt?.toISOString(),
+  type: g.type,
+  team1PlayerIds: g.team1PlayerIds,
+  team2PlayerIds: g.team2PlayerIds,
+  sets: g.sets && score(g.sets),
+});
 
 export type RegisterGameInput = {
   /** Chosen by the client: a repeated save with the same id returns the stored game. */
@@ -244,17 +257,35 @@ export class UpdateGame {
     const updated = await this.deps.games.update(gameId, changes);
     // Old and new players: someone taken out of their only game goes back to the default rating.
     await this.deps.ratings.replayClub(game.clubId, [...new Set([...game.team1PlayerIds, ...game.team2PlayerIds, ...players])]);
+    const diff = changesBetween(auditedGame(game), auditedGame(changes));
+    if (diff) {
+      await this.deps.audit.record({
+        action: "game.updated",
+        actor,
+        clubId: game.clubId,
+        target: { table: "games", id: gameId },
+        detail: gameDetail(updated),
+        changes: diff,
+      });
+    }
     return withPlayersOne(this.deps.players, updated);
   }
 }
 
 export class DeleteGame {
-  constructor(private readonly deps: Pick<Deps, "games" | "ratings">) {}
+  constructor(private readonly deps: Pick<Deps, "games" | "ratings" | "audit">) {}
   async execute({ actor, gameId }: { actor: Actor; gameId: string }): Promise<void> {
     const game = await loadVisible(this.deps, actor, gameId);
     if (!canChangeGame(actor, game)) throw new Forbidden();
     await this.deps.games.delete(gameId);
     await this.deps.ratings.replayClub(game.clubId, [...game.team1PlayerIds, ...game.team2PlayerIds]);
+    await this.deps.audit.record({
+      action: "game.deleted",
+      actor,
+      clubId: game.clubId,
+      target: { table: "games", id: gameId },
+      detail: `${gameDetail(game)} · ${score(game.sets)}`,
+    });
   }
 }
 

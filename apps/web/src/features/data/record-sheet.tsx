@@ -2,11 +2,11 @@ import type { DataRecord, DataRow, DataTable } from "@bb/contracts";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import type { Role } from "@bb/contracts";
-import { CaretRightIcon, LinkIcon, PencilSimpleIcon, SignOutIcon, TrashIcon } from "@phosphor-icons/react";
+import { CaretRightIcon, LinkIcon, PencilSimpleIcon, SignOutIcon, TrashIcon, UserMinusIcon } from "@phosphor-icons/react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { useAppContext } from "@/app/context";
-import { canManageAccount, EndSessionsDialog, type LinkTarget, PasswordLinkSheet } from "@/features/account";
+import { AnonymiseDialog, canManageAccount, EndSessionsDialog, type LinkTarget, PasswordLinkSheet } from "@/features/account";
 import { useReportImageFailures } from "@/shared/components/image-field";
 import { useSessionUser } from "@/features/auth";
 import { ResponsiveSheet } from "@/shared/components/responsive-sheet";
@@ -95,6 +95,22 @@ function SignInActions({ row, name }: { row: DataRow; name: string }) {
       </Button>
       <PasswordLinkSheet target={linkFor} onClose={() => setLinkFor(null)} />
       <EndSessionsDialog target={endFor} onClose={() => setEndFor(null)} />
+    </section>
+  );
+}
+
+/** System admins: erase someone who asked (GDPR) while keeping their games. Shown once nothing else is left to do. */
+function ErasureAction({ row, name, onDone }: { row: DataRow; name: string; onDone: () => void }) {
+  const dict = useDictionary().ui;
+  const viewer = useSessionUser();
+  const [target, setTarget] = useState<LinkTarget | null>(null);
+  if (!viewer.roles.includes("SYSTEM_ADMIN") || viewer.id === row.id) return null;
+  return (
+    <section className="mt-4">
+      <Button type="button" variant="ghost" className="h-11 w-full text-destructive hover:text-destructive" onClick={() => setTarget({ id: row.id, name })}>
+        <UserMinusIcon /> {dict.access.anonymise}
+      </Button>
+      <AnonymiseDialog target={target} onClose={() => setTarget(null)} onDone={onDone} />
     </section>
   );
 }
@@ -264,6 +280,16 @@ export function RecordSheet({
               ))}
             </dl>
             {table.key === "users" && <SignInActions row={row} name={title} />}
+            {table.key === "users" && (
+              <ErasureAction
+                row={row}
+                name={title}
+                onDone={() => {
+                  invalidateAfterDataWrite(queryClient, table.key);
+                  void record.refetch();
+                }}
+              />
+            )}
             <RelatedLinks
               table={current}
               rowId={row.id}

@@ -5,8 +5,23 @@ export interface GameSetValue {
   readonly team2Score: number;
 }
 
+/** One changed field of an audit entry, as text (null: no value, or a private one that isn't recorded). */
+export interface ChangeValue {
+  readonly field: string;
+  readonly from: string | null;
+  readonly to: string | null;
+}
+
 /** A field's stored value. Images are their content version (null = none). */
-export type RecordValue = string | number | boolean | Date | null | readonly string[] | readonly GameSetValue[];
+export type RecordValue =
+  | string
+  | number
+  | boolean
+  | Date
+  | null
+  | readonly string[]
+  | readonly GameSetValue[]
+  | readonly ChangeValue[];
 
 export interface RecordRow {
   readonly id: string;

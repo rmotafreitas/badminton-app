@@ -14,6 +14,7 @@ import {
   Unauthenticated,
   type User,
 } from "@bb/domain";
+import type { Auditor } from "@/audit";
 import { type AttemptBudget, type Clock, enforceRateLimit, limitedAttempt, type RateLimiter } from "@/shared";
 import type {
   PasswordHasher,
@@ -24,7 +25,7 @@ import type {
   SessionRepository,
   UserRepository,
 } from "./ports";
-import { type IssuedSession, openSession } from "./sign-in";
+import { type IssuedSession, openSession, type SignInContext } from "./sign-in";
 
 const MINUTE = 60;
 /** Bad or guessed links: at most 30 per address per 15 minutes (AEFA's number). */
@@ -88,6 +89,7 @@ export class CreatePasswordLink {
       secrets: Secrets;
       limiter: RateLimiter;
       clock: Clock;
+      audit: Auditor;
       appOrigin: string;
     },
   ) {}
@@ -107,6 +109,14 @@ export class CreatePasswordLink {
       purpose,
       createdById: actor.userId,
       expiresAt: new Date(now.getTime() + PASSWORD_LINK_TTL_MS),
+    });
+    await this.deps.audit.record({
+      action: "password.link_created",
+      actor,
+      clubId: user.clubId,
+      subjectId: user.id,
+      target: { table: "users", id: user.id },
+      detail: purpose,
     });
     return { url: `${this.deps.appOrigin}/set-password#token=${token}`, purpose, expiresAt: link.expiresAt };
   }
@@ -147,12 +157,11 @@ export class InspectPasswordLink {
  * A refused password doesn't use the link up: they can try another.
  */
 export class UsePasswordLink {
-  constructor(private readonly deps: LinkDeps & { readonly passwords: PasswordHasher; readonly sessions: SessionRepository }) {}
+  constructor(
+    private readonly deps: LinkDeps & { readonly passwords: PasswordHasher; readonly sessions: SessionRepository; readonly audit: Auditor },
+  ) {}
 
-  async execute(
-    { token, password }: { token: string; password: string },
-    context: { ip: string; userAgent: string | null },
-  ): Promise<IssuedSession> {
+  async execute({ token, password }: { token: string; password: string }, context: SignInContext & { ip: string }): Promise<IssuedSession> {
     const { link, user } = await openLink(this.deps, token, context.ip);
     checkPassword(password, user);
     const now = this.deps.clock.now();
@@ -162,6 +171,15 @@ export class UsePasswordLink {
     await this.deps.users.setPassword(user.id, await this.deps.passwords.hash(password), now);
     await new SignInRevoker(this.deps).revoke(user.id);
     const issued = await openSession(this.deps, user.id, context.userAgent);
+    await this.deps.audit.record({
+      action: "password.link_used",
+      actorId: user.id,
+      origin: { id: context.requestId ?? "", ip: context.ip === "unknown" ? null : context.ip },
+      clubId: user.clubId,
+      subjectId: user.id,
+      target: { table: "users", id: user.id },
+      detail: link.purpose,
+    });
     return { ...issued, user: (await this.deps.users.findById(user.id)) ?? user };
   }
 }
@@ -176,6 +194,7 @@ export class ChangeOwnPassword {
       passwordLinks: PasswordLinkRepository;
       limiter: RateLimiter;
       clock: Clock;
+      audit: Auditor;
     },
   ) {}
 
@@ -193,6 +212,7 @@ export class ChangeOwnPassword {
     checkPassword(next, user);
     await this.deps.users.setPassword(user.id, await this.deps.passwords.hash(next), this.deps.clock.now());
     const endedSessions = await new SignInRevoker(this.deps).revoke(user.id, { keepSession: actor.sessionId });
+    await this.deps.audit.record({ action: "password.changed", actor, clubId: user.clubId, subjectId: user.id, target: { table: "users", id: user.id } });
     return { endedSessions };
   }
 }
@@ -239,9 +259,18 @@ export class EndMyOtherSessions {
 
 /** An admin signs someone out everywhere (a lost phone, a shared device). Their set-password links stay. */
 export class EndUserSessions {
-  constructor(private readonly deps: { users: UserRepository; sessions: SessionRepository }) {}
+  constructor(private readonly deps: { users: UserRepository; sessions: SessionRepository; audit: Auditor }) {}
   async execute({ actor, userId }: { actor: Actor; userId: string }): Promise<{ ended: number }> {
     const user = await managedAccount(this.deps.users, actor, userId);
-    return { ended: await this.deps.sessions.deleteForUser(user.id) };
+    const ended = await this.deps.sessions.deleteForUser(user.id);
+    await this.deps.audit.record({
+      action: "sessions.ended",
+      actor,
+      clubId: user.clubId,
+      subjectId: user.id,
+      target: { table: "users", id: user.id },
+      detail: String(ended),
+    });
+    return { ended };
   }
 }

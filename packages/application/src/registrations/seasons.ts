@@ -20,6 +20,7 @@ import {
   seasonDates,
   seasonOf,
 } from "@bb/domain";
+import { type Auditor, changesBetween, initialValues } from "@/audit";
 import type { ClubRepository } from "@/clubs";
 import type { Clock } from "@/shared";
 import type { RegistrationFormRepository, RegistrationRepository, SeasonInput, SeasonRepository } from "./ports";
@@ -111,6 +112,23 @@ function cleanSeason(input: SeasonInput): SeasonInput {
   return { name, startsOn: input.startsOn, endsOn: input.endsOn, prices };
 }
 
+type AuditedDeps = SeasonDeps & { readonly audit: Auditor };
+
+/** A season as the audit trail shows it. */
+const auditedSeason = (s: SeasonInput) => ({
+  name: s.name,
+  startsOn: s.startsOn,
+  endsOn: s.endsOn,
+  prices: s.prices.map((p) => `${p.label}: ${p.amountEuros}€/${p.per}${p.quota ? " (quota)" : ""}`),
+});
+
+const seasonEntry = (actor: Actor, clubId: string, season: Pick<Season, "id" | "name">) => ({
+  actor,
+  clubId,
+  target: { table: "seasons" as const, id: season.id },
+  detail: season.name,
+});
+
 export interface RegistrationSetup {
   readonly seasons: (Season & { registrations: number })[];
   readonly categories: (RegistrationCategory & { registrations: number })[];
@@ -135,45 +153,51 @@ export class GetRegistrationSetup {
 }
 
 export class CreateSeason {
-  constructor(private readonly deps: SeasonDeps) {}
+  constructor(private readonly deps: AuditedDeps) {}
   async execute({ actor, clubId, input }: { actor: Actor; clubId: string; input: SeasonInput }): Promise<Season> {
     await managedClub(this.deps, actor, clubId);
     await currentSeason(this.deps, clubId);
     const clean = cleanSeason(input);
-    return this.deps.seasons.create(clubId, { ...clean, current: false });
+    const season = await this.deps.seasons.create(clubId, { ...clean, current: false });
+    await this.deps.audit.record({ ...seasonEntry(actor, clubId, season), action: "season.created", changes: initialValues(auditedSeason(clean)) });
+    return season;
   }
 }
 
 /** Dates and fees can change any time; a renamed season takes its registrations along. */
 export class UpdateSeason {
-  constructor(private readonly deps: SeasonDeps) {}
+  constructor(private readonly deps: AuditedDeps) {}
   async execute({ actor, clubId, seasonId, input }: { actor: Actor; clubId: string; seasonId: string; input: SeasonInput }): Promise<Season> {
     const season = await managedSeason(this.deps, actor, clubId, seasonId);
     const clean = cleanSeason(input);
     const updated = await this.deps.seasons.update(season.id, clean);
     if (updated.name !== season.name) await this.deps.registrations.renameSeason(clubId, season.name, updated.name);
+    const changes = changesBetween(auditedSeason(season), auditedSeason(clean));
+    if (changes) await this.deps.audit.record({ ...seasonEntry(actor, clubId, updated), action: "season.updated", changes });
     return updated;
   }
 }
 
 /** Members register for the current season from now on. */
 export class SetCurrentSeason {
-  constructor(private readonly deps: SeasonDeps) {}
+  constructor(private readonly deps: AuditedDeps) {}
   async execute({ actor, clubId, seasonId }: { actor: Actor; clubId: string; seasonId: string }): Promise<void> {
     const season = await managedSeason(this.deps, actor, clubId, seasonId);
     await this.deps.seasons.setCurrent(clubId, season.id);
+    if (!season.current) await this.deps.audit.record({ ...seasonEntry(actor, clubId, season), action: "season.made_current" });
   }
 }
 
 /** Only a season nobody registered for, and never the current one. */
 export class DeleteSeason {
-  constructor(private readonly deps: SeasonDeps) {}
+  constructor(private readonly deps: AuditedDeps) {}
   async execute({ actor, clubId, seasonId }: { actor: Actor; clubId: string; seasonId: string }): Promise<void> {
     const season = await managedSeason(this.deps, actor, clubId, seasonId);
     if (season.current) throw new Conflict("Make another season the current one first.", "season_current");
     const used = (await this.deps.registrations.usage(clubId)).seasons[season.name] ?? 0;
     if (used > 0) throw new Conflict("Registrations use this season: it can't be deleted.", "season_in_use");
     await this.deps.seasons.delete(season.id);
+    await this.deps.audit.record({ ...seasonEntry(actor, clubId, season), action: "season.deleted", changes: changesBetween(auditedSeason(season), { prices: [] }) });
   }
 }
 
@@ -182,7 +206,7 @@ export class DeleteSeason {
  * the others are new. A category registrations use can't be removed.
  */
 export class SaveRegistrationCategories {
-  constructor(private readonly deps: SeasonDeps) {}
+  constructor(private readonly deps: AuditedDeps) {}
   async execute({
     actor,
     clubId,
@@ -215,6 +239,8 @@ export class SaveRegistrationCategories {
       if (used) throw new Conflict(`Registrations use “${used.label}”: it can't be removed.`, "category_in_use");
     }
     await this.deps.forms.saveCategories(clubId, next);
+    const changes = changesBetween({ categories: before.map((c) => c.label) }, { categories: next.map((c) => c.label) });
+    if (changes) await this.deps.audit.record({ action: "categories.saved", actor, clubId, changes });
     return next;
   }
 }
