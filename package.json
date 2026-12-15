@@ -26,6 +26,7 @@
     "db:recompute-elo": "bun --env-file=.env scripts/recompute-elo.ts",
     "db:backfill-images": "bun --env-file=.env scripts/backfill-image-versions.ts",
     "db:backfill-passwords": "bun --env-file=.env scripts/backfill-password-set-at.ts",
+    "db:restore": "bun --env-file=.env scripts/restore.ts",
     "images:move": "bun --env-file=.env scripts/move-images.ts",
     "typecheck": "tsc -b && tsc -p tests && tsc -p scripts && tsc -p e2e",
     "test": "bun run test:unit && bun run test:web",

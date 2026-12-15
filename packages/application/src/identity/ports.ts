@@ -82,6 +82,8 @@ export interface SessionRepository {
   listForUser(userId: string): Promise<SessionDetails[]>;
   /** Ends every session of the person, except `exceptId`. Returns how many. */
   deleteForUser(userId: string, exceptId?: string): Promise<number>;
+  /** Ends everyone's sessions except `exceptId`. Returns how many. */
+  deleteAll(exceptId: string): Promise<number>;
   /** Housekeeping: removes sessions that expired before `now`. Returns how many. */
   deleteExpired(now: Date): Promise<number>;
 }

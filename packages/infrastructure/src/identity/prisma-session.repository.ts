@@ -28,6 +28,10 @@ export class PrismaSessionRepository implements SessionRepository {
     return (await this.db.authSession.deleteMany({ where })).count;
   }
 
+  async deleteAll(exceptId: string): Promise<number> {
+    return (await this.db.authSession.deleteMany({ where: { id: { not: exceptId } } })).count;
+  }
+
   async extend(id: string, expiresAt: Date): Promise<void> {
     await this.db.authSession.updateMany({ where: { id }, data: { expiresAt } });
   }

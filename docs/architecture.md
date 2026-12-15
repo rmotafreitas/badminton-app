@@ -228,6 +228,25 @@ After deploying: `bun run db:push` (new collections and the unique `userId+clubI
 **Deploying set-password links:** `bun run db:push` (the `PasswordLink` collection), then `bun run db:backfill-passwords`
 (`--dry-run` first) so accounts that already had a password get `passwordSetAt` and leave the "No password" view.
 
+### Sistema and backups
+
+`/system`, system admins only (`application/system/`): the deployed commit (`VERCEL_GIT_COMMIT_SHA`), server time,
+whether the database answers, documents per collection, a backup download and "Sign everyone out" (every session but
+the admin's own).
+
+- **What a backup holds**: `BACKUP_COLLECTIONS`, i.e. everything people entered, inline images and password hashes
+  included. `SKIPPED_COLLECTIONS` (sessions, sign-in codes, set-password links, rate limits) are left out on purpose.
+  Files in the bucket (videos, signed forms, bucket images) are not in it. A test fails when a Prisma model is in
+  neither list, so a new collection has to be put in one of them.
+- **How**: the browser asks `GET /api/system/backup/:collection?after=<id>` page by page (keyset on `_id`, at most
+  ~3 MB a page, under Vercel's 4.5 MB response limit) and zips `<Collection>.jsonl` + `manifest.json` + `README.txt`
+  with fflate (lazy-loaded). `MongoBackupSource` reads with raw `find` commands, whose answers are MongoDB Extended
+  JSON (`{"$oid"}`, `{"$date"}`), so ids and dates keep their types. There is no point-in-time snapshot: a document
+  written mid-backup may or may not be in it.
+- **Restore**: `bun run db:push` on the target, then `bun run db:restore <zip> --dry-run`, then without it. It refuses a
+  collection that already has documents unless `--drop`. `mongoimport` also reads the files (see the zip's README).
+- Pages are throttled (3000 an hour per person) and the start of each backup is logged.
+
 ## Web
 
 ```

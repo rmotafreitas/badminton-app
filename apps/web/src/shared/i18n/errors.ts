@@ -67,6 +67,8 @@ const PT: Readonly<Record<string, string>> = {
   own_account: "Muda a tua palavra-passe e os teus dispositivos na página da tua conta.",
   phone_needed: "Adiciona primeiro o número de telemóvel: é com ele que a pessoa entra.",
   device_not_found: "Esse dispositivo já não tem sessão iniciada.",
+  unknown_collection: "Essa coleção não faz parte das cópias de segurança.",
+  invalid_cursor: "Página inválida.",
   // Profiles and training
   profile_not_found: "Este perfil não existe, ou não o podes ver.",
   invalid_name: "Um nome tem entre 1 e 80 caracteres.",

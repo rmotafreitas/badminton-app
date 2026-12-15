@@ -54,7 +54,7 @@ const retryable = (error: unknown) => {
   return typeof status !== "number" || status === 408 || status === 429 || status >= 500;
 };
 
-async function withRetries<T>(run: () => Promise<T>, signal: AbortSignal, retries: number): Promise<T> {
+export async function withRetries<T>(run: () => Promise<T>, signal: AbortSignal, retries: number): Promise<T> {
   for (let attempt = 0; ; attempt++) {
     try {
       return await run();

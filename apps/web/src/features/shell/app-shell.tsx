@@ -1,6 +1,6 @@
 import type { SessionUser } from "@bb/contracts";
 import { Link, useRouterState } from "@tanstack/react-router";
-import { BuildingsIcon, CalendarCheckIcon, CertificateIcon, CloudArrowUpIcon, DatabaseIcon, HouseIcon, PulseIcon, RankingIcon, SignatureIcon, TrophyIcon, UserIcon, UsersIcon, VideoCameraIcon, WifiSlashIcon } from "@phosphor-icons/react";
+import { BuildingsIcon, CalendarCheckIcon, CertificateIcon, CloudArrowUpIcon, DatabaseIcon, HardDrivesIcon, HouseIcon, PulseIcon, RankingIcon, SignatureIcon, TrophyIcon, UserIcon, UsersIcon, VideoCameraIcon, WifiSlashIcon } from "@phosphor-icons/react";
 import type { ReactNode } from "react";
 import { hasRole, isStaff } from "@/features/auth";
 import { BadgeToasts, pendingCount } from "@/features/games";
@@ -53,6 +53,7 @@ function useNav(user: SessionUser) {
         ...(hasRole(user, "SYSTEM_ADMIN") ? [{ to: "/clubs", label: nav.clubs, icon: BuildingsIcon }] : []),
         ...(user.clubId && hasRole(user, "SYSTEM_ADMIN", "CLUB_ADMIN") ? [{ to: "/club-registrations", label: nav.registrations, icon: CertificateIcon }] : []),
         ...(isStaff(user) ? [{ to: "/data", label: nav.data, icon: DatabaseIcon }] : []),
+        ...(hasRole(user, "SYSTEM_ADMIN") ? [{ to: "/system", label: nav.system, icon: HardDrivesIcon }] : []),
       ],
     },
     {

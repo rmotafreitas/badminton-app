@@ -49,6 +49,8 @@ const EnvSchema = z.object({
   S3_SECRET_ACCESS_KEY: optional,
   /** Vercel Cron sends it as `Authorization: Bearer <CRON_SECRET>`. */
   CRON_SECRET: optional,
+  /** Set by Vercel on every deployment: the commit it was built from. */
+  VERCEL_GIT_COMMIT_SHA: optional,
 });
 
 export interface Config {
@@ -70,6 +72,8 @@ export interface Config {
     | { endpoint: string; region: string; bucket: string; accessKeyId: string; secretAccessKey: string }
     | undefined;
   readonly cronSecret: string | undefined;
+  /** The deployed commit (short), when known. */
+  readonly release: string | null;
 }
 
 /** Reads and validates the environment once, at the composition root. Nothing else reads `process.env`. */
@@ -117,5 +121,6 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
           }
         : undefined,
     cronSecret: e.CRON_SECRET,
+    release: e.VERCEL_GIT_COMMIT_SHA?.slice(0, 7) ?? null,
   };
 }

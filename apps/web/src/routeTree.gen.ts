@@ -22,6 +22,7 @@ import { Route as AppDashboardRouteImport } from './routes/_app/dashboard'
 import { Route as AppRegistrationRouteImport } from './routes/_app/registration'
 import { Route as AppScoreRouteImport } from './routes/_app/score'
 import { Route as AppStandingsRouteImport } from './routes/_app/standings'
+import { Route as AppSystemRouteImport } from './routes/_app/system'
 import { Route as AppTrainingReviewRouteImport } from './routes/_app/training-review'
 import { Route as AppUsersRouteImport } from './routes/_app/users'
 import { Route as AuthCallbackRouteImport } from './routes/auth.callback'
@@ -99,6 +100,11 @@ const AppScoreRoute = AppScoreRouteImport.update({
 const AppStandingsRoute = AppStandingsRouteImport.update({
   id: '/standings',
   path: '/standings',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppSystemRoute = AppSystemRouteImport.update({
+  id: '/system',
+  path: '/system',
   getParentRoute: () => AppRoute,
 } as any)
 const AppTrainingReviewRoute = AppTrainingReviewRouteImport.update({
@@ -185,6 +191,7 @@ export interface FileRoutesByFullPath {
   '/registration': typeof AppRegistrationRoute
   '/score': typeof AppScoreRoute
   '/standings': typeof AppStandingsRoute
+  '/system': typeof AppSystemRoute
   '/training-review': typeof AppTrainingReviewRoute
   '/users': typeof AppUsersRoute
   '/auth/callback': typeof AuthCallbackRoute
@@ -213,6 +220,7 @@ export interface FileRoutesByTo {
   '/registration': typeof AppRegistrationRoute
   '/score': typeof AppScoreRoute
   '/standings': typeof AppStandingsRoute
+  '/system': typeof AppSystemRoute
   '/training-review': typeof AppTrainingReviewRoute
   '/users': typeof AppUsersRoute
   '/auth/callback': typeof AuthCallbackRoute
@@ -243,6 +251,7 @@ export interface FileRoutesById {
   '/_app/registration': typeof AppRegistrationRoute
   '/_app/score': typeof AppScoreRoute
   '/_app/standings': typeof AppStandingsRoute
+  '/_app/system': typeof AppSystemRoute
   '/_app/training-review': typeof AppTrainingReviewRoute
   '/_app/users': typeof AppUsersRoute
   '/auth/callback': typeof AuthCallbackRoute
@@ -273,6 +282,7 @@ export interface FileRouteTypes {
     | '/registration'
     | '/score'
     | '/standings'
+    | '/system'
     | '/training-review'
     | '/users'
     | '/auth/callback'
@@ -301,6 +311,7 @@ export interface FileRouteTypes {
     | '/registration'
     | '/score'
     | '/standings'
+    | '/system'
     | '/training-review'
     | '/users'
     | '/auth/callback'
@@ -330,6 +341,7 @@ export interface FileRouteTypes {
     | '/_app/registration'
     | '/_app/score'
     | '/_app/standings'
+    | '/_app/system'
     | '/_app/training-review'
     | '/_app/users'
     | '/auth/callback'
@@ -449,6 +461,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppStandingsRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/system': {
+      id: '/_app/system'
+      path: '/system'
+      fullPath: '/system'
+      preLoaderRoute: typeof AppSystemRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/_app/training-review': {
       id: '/_app/training-review'
       path: '/training-review'
@@ -558,6 +577,7 @@ interface AppRouteChildren {
   AppRegistrationRoute: typeof AppRegistrationRoute
   AppScoreRoute: typeof AppScoreRoute
   AppStandingsRoute: typeof AppStandingsRoute
+  AppSystemRoute: typeof AppSystemRoute
   AppTrainingReviewRoute: typeof AppTrainingReviewRoute
   AppUsersRoute: typeof AppUsersRoute
   AppAnalysisKeyRoute: typeof AppAnalysisKeyRoute
@@ -581,6 +601,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppRegistrationRoute: AppRegistrationRoute,
   AppScoreRoute: AppScoreRoute,
   AppStandingsRoute: AppStandingsRoute,
+  AppSystemRoute: AppSystemRoute,
   AppTrainingReviewRoute: AppTrainingReviewRoute,
   AppUsersRoute: AppUsersRoute,
   AppAnalysisKeyRoute: AppAnalysisKeyRoute,
