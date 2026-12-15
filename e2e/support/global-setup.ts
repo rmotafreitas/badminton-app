@@ -22,6 +22,7 @@ export default async function globalSetup() {
         email: p.email,
         phone: p.phone ?? null,
         passwordHash,
+        passwordSetAt: new Date(),
         roles,
         clubId,
         authMethods: { create: { provider: "password", providerId: p.email } },

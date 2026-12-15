@@ -20,6 +20,8 @@ export function toUser(row: UserRow): User {
     clubId: row.clubId,
     createdAt: row.createdAt,
     lastAccess: row.lastAccess,
+    // Accounts whose password was set before this field existed: a hash means a password.
+    passwordSetAt: row.passwordSetAt ?? (row.passwordHash ? row.updatedAt : null),
     name: row.profile?.name || null,
     photoVersion: row.profile?.photoVersion ?? null,
   };

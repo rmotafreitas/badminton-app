@@ -31,7 +31,16 @@ import {
   type ClubRepository,
   type Clock,
   CheckReadiness,
+  ChangeOwnPassword,
   CompleteSignIn,
+  CreatePasswordLink,
+  EndMyOtherSessions,
+  EndMySession,
+  EndUserSessions,
+  GetMySecurity,
+  InspectPasswordLink,
+  SignInRevoker,
+  UsePasswordLink,
   CompleteVideoUpload,
   CreateClub,
   CreateRallySession,
@@ -80,6 +89,8 @@ import {
   ListUsers,
   type Logger,
   type ObjectStorage,
+  type PasswordHasher,
+  type PasswordLinkRepository,
   type PasswordVerifier,
   type PlayerDirectory,
   type ProfileRepository,
@@ -119,6 +130,7 @@ import {
   MongoRateLimiter,
   mongoHealth,
   PrismaChallengeRepository,
+  PrismaPasswordLinkRepository,
   PrismaClubRepository,
   PrismaGameRepository,
   PrismaPlayerDirectory,
@@ -146,7 +158,7 @@ export interface Infrastructure {
   readonly health: HealthProbe;
   readonly limiter: RateLimiter;
   readonly secrets: Secrets;
-  readonly passwords: PasswordVerifier;
+  readonly passwords: PasswordVerifier & PasswordHasher;
   readonly google: GoogleVerifier;
   readonly messenger: SignInMessenger;
   readonly images: ImageProcessor;
@@ -156,6 +168,7 @@ export interface Infrastructure {
   readonly users: UserRepository;
   readonly sessions: SessionRepository;
   readonly challenges: SignInChallengeRepository;
+  readonly passwordLinks: PasswordLinkRepository;
   readonly clubs: ClubRepository;
   readonly games: GameRepository;
   readonly players: PlayerDirectory;
@@ -201,6 +214,7 @@ export function createInfrastructure(config: Config, overrides: InfrastructureOv
     users: new PrismaUserRepository(db),
     sessions: new PrismaSessionRepository(db),
     challenges: new PrismaChallengeRepository(db),
+    passwordLinks: new PrismaPasswordLinkRepository(db),
     clubs: new PrismaClubRepository(db),
     games: new PrismaGameRepository(db),
     players: new PrismaPlayerDirectory(db),
@@ -242,9 +256,18 @@ export function createIdentityModule(infra: Infrastructure, settings: AppSetting
     purgeExpiredCredentials: new PurgeExpiredCredentials({
       sessions: infra.sessions,
       challenges: infra.challenges,
+      passwordLinks: infra.passwordLinks,
       limiter: infra.limiter,
       clock: infra.clock,
     }),
+    createPasswordLink: new CreatePasswordLink({ ...common, passwordLinks: infra.passwordLinks, appOrigin: settings.appOrigin }),
+    inspectPasswordLink: new InspectPasswordLink({ ...common, passwordLinks: infra.passwordLinks }),
+    usePasswordLink: new UsePasswordLink({ ...common, passwordLinks: infra.passwordLinks, passwords: infra.passwords, sessions: infra.sessions }),
+    changeOwnPassword: new ChangeOwnPassword({ ...common, passwords: infra.passwords, sessions: infra.sessions, passwordLinks: infra.passwordLinks }),
+    getMySecurity: new GetMySecurity({ users: infra.users, sessions: infra.sessions, clock: infra.clock }),
+    endMySession: new EndMySession({ sessions: infra.sessions }),
+    endMyOtherSessions: new EndMyOtherSessions({ sessions: infra.sessions }),
+    endUserSessions: new EndUserSessions({ users: infra.users, sessions: infra.sessions }),
     checkReadiness: new CheckReadiness({ health: infra.health }),
     listUsers: new ListUsers({ users: infra.users }),
   };
@@ -271,8 +294,12 @@ export function createMediaModule(infra: Infrastructure, settings: Pick<AppSetti
 
 type MediaModule = ReturnType<typeof createMediaModule>;
 
+/** Ends someone's sessions and set-password links (deactivation, a new password). */
+const signInRevoker = (infra: Infrastructure) =>
+  new SignInRevoker({ sessions: infra.sessions, passwordLinks: infra.passwordLinks, clock: infra.clock });
+
 export function createClubsModule(infra: Infrastructure, media: Pick<MediaModule, "imageCleanup">) {
-  const deps = { clubs: infra.clubs, users: infra.users, profiles: infra.profiles, imageCleanup: media.imageCleanup };
+  const deps = { clubs: infra.clubs, users: infra.users, profiles: infra.profiles, imageCleanup: media.imageCleanup, revoker: signInRevoker(infra) };
   return {
     getClub: new GetClub(deps),
     listClubs: new ListClubs(deps),
@@ -314,6 +341,7 @@ export function createDataModule(
     registrations: infra.registrations,
     storage: infra.storage,
     imageCleanup: modules.imageCleanup,
+    revoker: signInRevoker(infra),
   };
   const accounts = {
     createAccount: new CreateAccount(accountDeps),

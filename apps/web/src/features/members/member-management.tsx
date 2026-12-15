@@ -1,9 +1,10 @@
-import type { ClubDetail, ClubMember, Role } from "@bb/contracts";
+import type { ClubDetail, ClubMember, Role, UserSummary } from "@bb/contracts";
 import { useMutation } from "@tanstack/react-query";
-import { DotsThreeIcon, ShieldCheckIcon, UserMinusIcon } from "@phosphor-icons/react";
+import { DotsThreeIcon, LinkIcon, ShieldCheckIcon, SignOutIcon, UserMinusIcon } from "@phosphor-icons/react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { useAppContext } from "@/app/context";
+import { canManageAccount, EndSessionsDialog, type LinkTarget, PasswordLinkSheet } from "@/features/account";
 import { addMember, invalidateClubs, removeMember, setMemberRoles } from "@/features/clubs";
 import { ResponsiveSheet } from "@/shared/components/responsive-sheet";
 import { RolesInput } from "@/shared/components/roles-input";
@@ -27,8 +28,21 @@ import { Field, FieldDescription, FieldLabel } from "@/shared/ui/field";
 import { Input } from "@/shared/ui/input";
 import { Spinner } from "@/shared/ui/spinner";
 
-/** Add someone by email or phone. An unknown address becomes an invite: they join on their first sign-in. */
-export function AddMemberSheet({ club, open, onOpenChange }: { club: ClubDetail; open: boolean; onOpenChange: (open: boolean) => void }) {
+/**
+ * Add someone by email or phone. An unknown address becomes an invite; `onAdded` hears about it, so the page can offer
+ * the new account's set-password link straight away.
+ */
+export function AddMemberSheet({
+  club,
+  open,
+  onOpenChange,
+  onAdded,
+}: {
+  club: ClubDetail;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  onAdded?: (user: UserSummary) => void;
+}) {
   const dict = useDictionary().ui;
   const say = useErrorMessage();
   const viewer = useSessionUser();
@@ -49,6 +63,7 @@ export function AddMemberSheet({ club, open, onOpenChange }: { club: ClubDetail;
       toast.success(fmt(dict.members.added, { name: user.name || user.email || user.phone || "" }));
       void invalidateClubs(queryClient);
       onOpenChange(false);
+      onAdded?.(user);
     },
   });
   const missingContact = !email.trim() && !phone.trim();
@@ -131,14 +146,18 @@ function RolesSheet({ club, member, onClose }: { club: ClubDetail; member: ClubM
   );
 }
 
-/** The ⋯ menu on a roster row: change roles, remove from the club. */
+/** The ⋯ menu on a roster row: change roles, a sign-in link, sign out everywhere, remove from the club. */
 export function MemberActions({ club, member }: { club: ClubDetail; member: ClubMember }) {
   const dict = useDictionary().ui;
   const say = useErrorMessage();
+  const viewer = useSessionUser();
   const { api, queryClient } = useAppContext();
   const [editing, setEditing] = useState(false);
   const [removing, setRemoving] = useState(false);
+  const [linkFor, setLinkFor] = useState<LinkTarget | null>(null);
+  const [endFor, setEndFor] = useState<LinkTarget | null>(null);
   const name = member.name || member.email || dict.common.unknownPlayer;
+  const access = canManageAccount(viewer, { id: member.id, roles: member.roles, clubId: club.id });
   const remove = useMutation({
     mutationFn: () => removeMember(api, club.id, member.id),
     onSuccess: () => {
@@ -159,12 +178,24 @@ export function MemberActions({ club, member }: { club: ClubDetail; member: Club
           <DropdownMenuItem className="py-3" onSelect={() => setEditing(true)}>
             <ShieldCheckIcon /> {dict.members.editRoles}
           </DropdownMenuItem>
+          {access && (
+            <>
+              <DropdownMenuItem className="py-3" onSelect={() => setLinkFor({ id: member.id, name })}>
+                <LinkIcon /> {dict.access.createLink}
+              </DropdownMenuItem>
+              <DropdownMenuItem className="py-3" onSelect={() => setEndFor({ id: member.id, name })}>
+                <SignOutIcon /> {dict.access.endSessions}
+              </DropdownMenuItem>
+            </>
+          )}
           <DropdownMenuItem className="py-3 text-destructive focus:text-destructive" onSelect={() => setRemoving(true)}>
             <UserMinusIcon /> {dict.members.remove}
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
       {editing && <RolesSheet club={club} member={member} onClose={() => setEditing(false)} />}
+      <PasswordLinkSheet target={linkFor} onClose={() => setLinkFor(null)} />
+      <EndSessionsDialog target={endFor} onClose={() => setEndFor(null)} />
       <AlertDialog open={removing} onOpenChange={setRemoving}>
         <AlertDialogContent>
           <AlertDialogHeader>

@@ -42,6 +42,7 @@ if (import.meta.main) {
         email: p.email,
         phone: p.phone,
         passwordHash,
+        passwordSetAt: new Date(),
         roles: ["PLAYER"],
         clubId: club.id,
         authMethods: { create: { provider: "password", providerId: p.email } },

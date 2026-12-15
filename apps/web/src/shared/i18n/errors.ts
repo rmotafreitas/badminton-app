@@ -56,6 +56,17 @@ const PT: Readonly<Record<string, string>> = {
   account_deactivated: "Esta conta está desativada.",
   missing_credential: "O início de sessão com Google falhou. Tenta de novo.",
   user_not_found: "Esta conta não existe.",
+  // Passwords and sign-in links
+  password_too_short: "Usa pelo menos 8 caracteres.",
+  password_too_long: "Usa no máximo 64 caracteres.",
+  password_invalid_characters: "A palavra-passe tem caracteres que não se conseguem escrever.",
+  password_like_account: "Não uses o teu nome, email ou número de telemóvel como palavra-passe.",
+  password_too_common: "Essa palavra-passe é demasiado comum. Escolhe algo menos óbvio.",
+  wrong_password: "A palavra-passe atual está errada.",
+  link_invalid: "Esta ligação é inválida ou expirou. Pede uma nova.",
+  own_account: "Muda a tua palavra-passe e os teus dispositivos na página da tua conta.",
+  phone_needed: "Adiciona primeiro o número de telemóvel: é com ele que a pessoa entra.",
+  device_not_found: "Esse dispositivo já não tem sessão iniciada.",
   // Profiles and training
   profile_not_found: "Este perfil não existe, ou não o podes ver.",
   invalid_name: "Um nome tem entre 1 e 80 caracteres.",

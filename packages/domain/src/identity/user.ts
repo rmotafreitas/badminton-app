@@ -25,6 +25,8 @@ export interface User {
   readonly createdAt: Date;
   /** Last time the account used the app (written at most hourly). */
   readonly lastAccess: Date | null;
+  /** When the current password was set; null when the account has none (an invite not set up yet). */
+  readonly passwordSetAt: Date | null;
   /** Display data from the profile, when the repository loaded it. */
   readonly name: string | null;
   readonly photoVersion: string | null;

@@ -5,6 +5,7 @@ import { MagnifyingGlassIcon, PencilSimpleIcon, UserPlusIcon, UsersIcon } from "
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import { useAppContext } from "@/app/context";
+import { type LinkTarget, PasswordLinkSheet } from "@/features/account";
 import { hasRole } from "@/features/auth";
 import { assignUser, ClubDialog, clubQuery, clubsQuery, invalidateClubs } from "@/features/clubs";
 import { usersQuery } from "@/features/users";
@@ -237,6 +238,7 @@ export function MembersPage({ user }: { user: SessionUser }) {
   // Club admins manage their own club; system admins can too when they're in one.
   const canManage = !!user.clubId && hasRole(user, "SYSTEM_ADMIN", "CLUB_ADMIN");
   const [adding, setAdding] = useState(false);
+  const [linkFor, setLinkFor] = useState<LinkTarget | null>(null);
   const [editingClub, setEditingClub] = useState(false);
 
   const roster = user.clubId ? (
@@ -276,7 +278,16 @@ export function MembersPage({ user }: { user: SessionUser }) {
           )
         }
       />
-      {club.data && adding && <AddMemberSheet club={club.data} open onOpenChange={setAdding} />}
+      {club.data && adding && (
+        <AddMemberSheet
+          club={club.data}
+          open
+          onOpenChange={setAdding}
+          // A new account can't sign in until it has a password: offer its link right away.
+          onAdded={(added) => !added.hasPassword && added.phone && setLinkFor({ id: added.id, name: added.name || added.phone })}
+        />
+      )}
+      <PasswordLinkSheet target={linkFor} onClose={() => setLinkFor(null)} />
       {club.data && editingClub && <ClubDialog club={club.data} open onOpenChange={setEditingClub} />}
       {admin ? (
         <>

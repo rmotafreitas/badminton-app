@@ -14,6 +14,8 @@ import { Route as AppRouteImport } from './routes/_app'
 import { Route as LabRouteImport } from './routes/lab'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as LogoutRouteImport } from './routes/logout'
+import { Route as SetPasswordRouteImport } from './routes/set-password'
+import { Route as AppAccountRouteImport } from './routes/_app/account'
 import { Route as AppClubRegistrationsRouteImport } from './routes/_app/club-registrations'
 import { Route as AppClubsRouteImport } from './routes/_app/clubs'
 import { Route as AppDashboardRouteImport } from './routes/_app/dashboard'
@@ -58,6 +60,16 @@ const LogoutRoute = LogoutRouteImport.update({
   id: '/logout',
   path: '/logout',
   getParentRoute: () => rootRouteImport,
+} as any)
+const SetPasswordRoute = SetPasswordRouteImport.update({
+  id: '/set-password',
+  path: '/set-password',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AppAccountRoute = AppAccountRouteImport.update({
+  id: '/account',
+  path: '/account',
+  getParentRoute: () => AppRoute,
 } as any)
 const AppClubRegistrationsRoute = AppClubRegistrationsRouteImport.update({
   id: '/club-registrations',
@@ -165,6 +177,8 @@ export interface FileRoutesByFullPath {
   '/lab': typeof LabRoute
   '/login': typeof LoginRoute
   '/logout': typeof LogoutRoute
+  '/set-password': typeof SetPasswordRoute
+  '/account': typeof AppAccountRoute
   '/club-registrations': typeof AppClubRegistrationsRoute
   '/clubs': typeof AppClubsRoute
   '/dashboard': typeof AppDashboardRoute
@@ -191,6 +205,8 @@ export interface FileRoutesByTo {
   '/lab': typeof LabRoute
   '/login': typeof LoginRoute
   '/logout': typeof LogoutRoute
+  '/set-password': typeof SetPasswordRoute
+  '/account': typeof AppAccountRoute
   '/club-registrations': typeof AppClubRegistrationsRoute
   '/clubs': typeof AppClubsRoute
   '/dashboard': typeof AppDashboardRoute
@@ -219,6 +235,8 @@ export interface FileRoutesById {
   '/lab': typeof LabRoute
   '/login': typeof LoginRoute
   '/logout': typeof LogoutRoute
+  '/set-password': typeof SetPasswordRoute
+  '/_app/account': typeof AppAccountRoute
   '/_app/club-registrations': typeof AppClubRegistrationsRoute
   '/_app/clubs': typeof AppClubsRoute
   '/_app/dashboard': typeof AppDashboardRoute
@@ -247,6 +265,8 @@ export interface FileRouteTypes {
     | '/lab'
     | '/login'
     | '/logout'
+    | '/set-password'
+    | '/account'
     | '/club-registrations'
     | '/clubs'
     | '/dashboard'
@@ -273,6 +293,8 @@ export interface FileRouteTypes {
     | '/lab'
     | '/login'
     | '/logout'
+    | '/set-password'
+    | '/account'
     | '/club-registrations'
     | '/clubs'
     | '/dashboard'
@@ -300,6 +322,8 @@ export interface FileRouteTypes {
     | '/lab'
     | '/login'
     | '/logout'
+    | '/set-password'
+    | '/_app/account'
     | '/_app/club-registrations'
     | '/_app/clubs'
     | '/_app/dashboard'
@@ -328,6 +352,7 @@ export interface RootRouteChildren {
   LabRoute: typeof LabRoute
   LoginRoute: typeof LoginRoute
   LogoutRoute: typeof LogoutRoute
+  SetPasswordRoute: typeof SetPasswordRoute
   AuthCallbackRoute: typeof AuthCallbackRoute
 }
 
@@ -367,6 +392,20 @@ declare module '@tanstack/react-router' {
       fullPath: '/logout'
       preLoaderRoute: typeof LogoutRouteImport
       parentRoute: typeof rootRouteImport
+    }
+    '/set-password': {
+      id: '/set-password'
+      path: '/set-password'
+      fullPath: '/set-password'
+      preLoaderRoute: typeof SetPasswordRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/_app/account': {
+      id: '/_app/account'
+      path: '/account'
+      fullPath: '/account'
+      preLoaderRoute: typeof AppAccountRouteImport
+      parentRoute: typeof AppRoute
     }
     '/_app/club-registrations': {
       id: '/_app/club-registrations'
@@ -512,6 +551,7 @@ declare module '@tanstack/react-router' {
 }
 
 interface AppRouteChildren {
+  AppAccountRoute: typeof AppAccountRoute
   AppClubRegistrationsRoute: typeof AppClubRegistrationsRoute
   AppClubsRoute: typeof AppClubsRoute
   AppDashboardRoute: typeof AppDashboardRoute
@@ -534,6 +574,7 @@ interface AppRouteChildren {
 }
 
 const AppRouteChildren: AppRouteChildren = {
+  AppAccountRoute: AppAccountRoute,
   AppClubRegistrationsRoute: AppClubRegistrationsRoute,
   AppClubsRoute: AppClubsRoute,
   AppDashboardRoute: AppDashboardRoute,
@@ -563,6 +604,7 @@ const rootRouteChildren: RootRouteChildren = {
   LabRoute: LabRoute,
   LoginRoute: LoginRoute,
   LogoutRoute: LogoutRoute,
+  SetPasswordRoute: SetPasswordRoute,
   AuthCallbackRoute: AuthCallbackRoute,
 }
 export const routeTree = rootRouteImport

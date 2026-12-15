@@ -4,6 +4,7 @@ import { Link } from "@tanstack/react-router";
 import { ArrowDownIcon, ArrowLeftIcon, ArrowUpIcon, CaretLeftIcon, CaretRightIcon, MagnifyingGlassIcon, PlusIcon, XIcon } from "@phosphor-icons/react";
 import { useEffect, useState } from "react";
 import { useAppContext } from "@/app/context";
+import { type LinkTarget, PasswordLinkSheet } from "@/features/account";
 import { ExportButton } from "@/shared/components/export-button";
 import { Page, PageHeader } from "@/shared/components/page-header";
 import { useDictionary } from "@/shared/i18n";
@@ -144,6 +145,7 @@ export function DataTablePage({ tableKey, search, onSearch }: { tableKey: string
   };
   const page = useQuery(dataPageQuery(api, tableKey, params));
   const [open, setOpen] = useState<DataRow | "new" | null>(null);
+  const [linkFor, setLinkFor] = useState<LinkTarget | null>(null);
 
   // Typing updates the URL once it settles; a new search starts on page 1.
   useEffect(() => {
@@ -351,8 +353,15 @@ export function DataTablePage({ tableKey, search, onSearch }: { tableKey: string
           refs={refs}
           open
           onOpenChange={(o) => !o && setOpen(null)}
+          // A new account can't sign in until it has a password: offer its link right away.
+          onCreated={(row) => {
+            if (table.key === "users" && !row.values.passwordSetAt && row.values.phone) {
+              setLinkFor({ id: row.id, name: String(row.values.name || row.values.phone) });
+            }
+          }}
         />
       )}
+      {table?.key === "users" && <PasswordLinkSheet target={linkFor} onClose={() => setLinkFor(null)} />}
     </Page>
   );
 }

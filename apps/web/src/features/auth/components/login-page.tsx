@@ -80,6 +80,7 @@ function PhonePasswordSignIn({ onSignedIn }: { onSignedIn: (user: SessionUser) =
       <Button type="submit" className="h-11 w-full" disabled={signIn.isPending || !number.trim() || !password}>
         {signIn.isPending && <Spinner />} {dict.login.signIn}
       </Button>
+      <p className="text-center text-sm text-muted-foreground">{dict.login.forgot}</p>
     </form>
   );
 }

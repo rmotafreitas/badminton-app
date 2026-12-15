@@ -77,6 +77,8 @@ test("a game saved with no network waits on the phone, survives a restart and is
   const row = page.getByRole("link", { name: new RegExp(`^${PEOPLE.ana.name} ${PEOPLE.bruno.name} 21 17 Rating change`) });
   await expect(row).toHaveCount(1);
   await row.click();
+  // The list also says "Rating change" (to screen readers): look only once the game's own page is up.
+  await expect(page).toHaveURL(/\/games\/[a-f0-9]{24}/);
   await expect(page.getByText("Rating change")).toBeVisible();
 });
 

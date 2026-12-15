@@ -21,6 +21,7 @@ import type { RallySessionRepository } from "@/rally";
 import type { RegistrationRepository } from "@/registrations";
 import type { ObjectStorage } from "@/shared";
 import { isEmail, normalizeEmail, normalizePhone } from "./phone";
+import type { SignInRevoker } from "./passwords";
 import type { UserRepository } from "./ports";
 
 /** Account management by system admins (the Data screens). Club admins use the membership use cases instead. */
@@ -42,6 +43,7 @@ interface Deps {
   readonly registrations: Pick<RegistrationRepository, "listByUser">;
   readonly storage: Pick<ObjectStorage, "delete">;
   readonly imageCleanup: ImageCleanup;
+  readonly revoker: Pick<SignInRevoker, "revoke">;
 }
 
 export const cleanPersonName = (name: string) => {
@@ -124,6 +126,8 @@ export class UpdateAccount {
     if (contact.email !== undefined || contact.phone !== undefined || input.isActive !== undefined) {
       await this.deps.users.updateAccount(userId, { ...contact, ...(input.isActive !== undefined && { isActive: input.isActive }) });
     }
+    // Deactivated: signed out everywhere and links cancelled, so turning the account back on doesn't revive them.
+    if (input.isActive === false && user.isActive) await this.deps.revoker.revoke(userId);
     if (input.clubId !== undefined && input.clubId !== user.clubId) await this.deps.users.setClub(userId, input.clubId);
     if (input.roles || movesClub) await this.deps.users.setRoles(userId, nextRoles);
     if (input.name !== undefined) await this.deps.profiles.update(userId, { name: cleanPersonName(input.name) });

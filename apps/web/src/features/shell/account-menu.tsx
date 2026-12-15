@@ -1,6 +1,6 @@
 import type { SessionUser } from "@bb/contracts";
 import { useNavigate } from "@tanstack/react-router";
-import { CaretUpDownIcon, DownloadSimpleIcon, MonitorIcon, MoonIcon, SignOutIcon, SunIcon, TranslateIcon, UserIcon } from "@phosphor-icons/react";
+import { CaretUpDownIcon, DownloadSimpleIcon, KeyIcon, MonitorIcon, MoonIcon, SignOutIcon, SunIcon, TranslateIcon, UserIcon } from "@phosphor-icons/react";
 import { useState } from "react";
 import { useInstallAction } from "@/features/install";
 import { usePendingWrites } from "@/features/offline";
@@ -63,6 +63,9 @@ export function AccountMenu({ user }: { user: SessionUser }) {
         <DropdownMenuSeparator />
         <DropdownMenuItem onSelect={() => void navigate({ to: "/profile" })}>
           <UserIcon /> {dict.account.myProfile}
+        </DropdownMenuItem>
+        <DropdownMenuItem onSelect={() => void navigate({ to: "/account" })}>
+          <KeyIcon /> {dict.access.menu}
         </DropdownMenuItem>
         <DropdownMenuSub>
           <DropdownMenuSubTrigger>

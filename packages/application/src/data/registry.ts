@@ -184,6 +184,7 @@ export const TABLES: readonly TableDef[] = [
       { key: "eloDoubles", label: L("Doubles rating", "Rating pares"), type: "number", list: true, sort: true },
       { key: "isActive", label: L("Active", "Ativo"), type: "boolean", list: true, filter: true, edit: true },
       { key: "lastAccess", label: L("Last seen", "Último acesso"), type: "datetime", sort: true },
+      { key: "passwordSetAt", label: L("Password set", "Palavra-passe definida"), type: "datetime", sort: true },
       { ...createdAt, label: L("Joined", "Desde"), list: true },
     ],
     access: {
@@ -206,6 +207,8 @@ export const TABLES: readonly TableDef[] = [
       { key: "coaches", label: L("Coaches", "Treinadores"), where: [{ field: "roles", is: "COACH" }] },
       { key: "clubAdmins", label: L("Club admins", "Administradores"), where: [{ field: "roles", is: "CLUB_ADMIN" }] },
       { key: "neverSignedIn", label: L("Never signed in", "Nunca entraram"), where: [{ field: "lastAccess", empty: true }] },
+      // They can't sign in yet: each needs a set-password link ("Create sign-in link" on their sheet).
+      { key: "noPassword", label: L("No password", "Sem palavra-passe"), where: [{ field: "passwordSetAt", empty: true }, { field: "isActive", is: true }] },
     ],
     related: [
       { table: "games", fields: ["team1PlayerIds", "team2PlayerIds"] },

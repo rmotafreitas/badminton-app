@@ -46,6 +46,7 @@ const MAPPINGS: Record<TableKey, TableMapping> = {
       eloDoubles: true,
       isActive: true,
       lastAccess: true,
+      passwordSetAt: true,
       createdAt: true,
       profile: { select: { name: true, photoVersion: true, bannerVersion: true } },
     },
