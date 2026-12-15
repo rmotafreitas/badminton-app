@@ -13,6 +13,7 @@ import {
   isSystemAdmin,
   NotFound,
 } from "@bb/domain";
+import { type Auditor, changesBetween, initialValues } from "@/audit";
 import type { UserRepository } from "@/identity";
 import type { ImageCleanup } from "@/media";
 import type { ClubRepository } from "./ports";
@@ -32,6 +33,7 @@ interface Deps {
   readonly clubs: ClubRepository;
   readonly users: UserRepository;
   readonly imageCleanup: ImageCleanup;
+  readonly audit: Auditor;
 }
 
 /** One club and its roster. Members and system admins only; anyone else gets NotFound. */
@@ -57,7 +59,16 @@ export class CreateClub {
   constructor(private readonly deps: Deps) {}
   async execute({ actor, input }: { actor: Actor; input: ClubInput & { name: string } }): Promise<Club> {
     if (!isSystemAdmin(actor)) throw new Forbidden();
-    return this.deps.clubs.create({ name: cleanName(input.name), location: input.location?.trim() || null });
+    const club = await this.deps.clubs.create({ name: cleanName(input.name), location: input.location?.trim() || null });
+    await this.deps.audit.record({
+      action: "club.created",
+      actor,
+      clubId: club.id,
+      target: { table: "clubs", id: club.id },
+      detail: club.name,
+      changes: initialValues({ name: club.name, location: club.location }),
+    });
+    return club;
   }
 }
 
@@ -67,23 +78,30 @@ export class UpdateClub {
   async execute({ actor, clubId, input }: { actor: Actor; clubId: string; input: ClubInput }): Promise<Club> {
     if (!isObjectId(clubId)) throw new NotFound("Club not found.", "club_not_found");
     if (!canManageClub(actor, clubId)) throw canViewClub(actor, clubId) ? new Forbidden() : new NotFound("Club not found.", "club_not_found");
-    if (!(await this.deps.clubs.findById(clubId))) throw new NotFound("Club not found.", "club_not_found");
-    await this.deps.clubs.update(clubId, {
+    const before = await this.deps.clubs.findById(clubId);
+    if (!before) throw new NotFound("Club not found.", "club_not_found");
+    const changes = {
       ...(input.name !== undefined && { name: cleanName(input.name) }),
       ...(input.location !== undefined && { location: input.location?.trim() || null }),
-    });
+    };
+    await this.deps.clubs.update(clubId, changes);
     const updated = await this.deps.clubs.findById(clubId);
     if (!updated) throw new NotFound("Club not found.", "club_not_found");
+    const diff = changesBetween({ name: before.name, location: before.location }, changes);
+    if (diff) {
+      await this.deps.audit.record({ action: "club.updated", actor, clubId, target: { table: "clubs", id: clubId }, detail: updated.name, changes: diff });
+    }
     return updated;
   }
 }
 
 /** A club with recorded games can't be deleted (games need their club); its members are moved out first. */
 export class DeleteClub {
-  constructor(private readonly deps: Pick<Deps, "clubs" | "users" | "imageCleanup">) {}
+  constructor(private readonly deps: Pick<Deps, "clubs" | "users" | "imageCleanup" | "audit">) {}
   async execute({ actor, clubId }: { actor: Actor; clubId: string }): Promise<void> {
     if (!isSystemAdmin(actor)) throw new Forbidden();
-    if (!isObjectId(clubId) || !(await this.deps.clubs.findById(clubId))) throw new NotFound("Club not found.", "club_not_found");
+    const club = isObjectId(clubId) ? await this.deps.clubs.findById(clubId) : null;
+    if (!club) throw new NotFound("Club not found.", "club_not_found");
     if ((await this.deps.clubs.countGames(clubId)) > 0) {
       throw new Conflict("This club has recorded games, so it can't be deleted.", "club_has_games");
     }
@@ -91,11 +109,12 @@ export class DeleteClub {
     await this.deps.users.clearClub(clubId);
     await this.deps.clubs.delete(clubId);
     await this.deps.imageCleanup.discard(images, "club_deleted");
+    await this.deps.audit.record({ action: "club.deleted", actor, clubId, target: { table: "clubs", id: clubId }, detail: club.name });
   }
 }
 
 export class AssignUserToClub {
-  constructor(private readonly deps: Pick<Deps, "clubs" | "users">) {}
+  constructor(private readonly deps: Pick<Deps, "clubs" | "users" | "audit">) {}
   async execute({ actor, userId, clubId }: { actor: Actor; userId: string; clubId: string | null }): Promise<void> {
     if (!isSystemAdmin(actor)) throw new Forbidden();
     const user = isObjectId(userId) ? await this.deps.users.findById(userId) : null;
@@ -108,6 +127,15 @@ export class AssignUserToClub {
     if (clubId === user.clubId) return;
     await this.deps.users.setClub(userId, clubId);
     // Club roles belong to the old club: someone moved arrives as a player.
-    if (!isSystemAdmin(user)) await this.deps.users.setRoles(userId, rolesAfterLeavingClub(user.roles));
+    const roles = isSystemAdmin(user) ? user.roles : rolesAfterLeavingClub(user.roles);
+    if (!isSystemAdmin(user)) await this.deps.users.setRoles(userId, roles);
+    await this.deps.audit.record({
+      action: "member.moved",
+      actor,
+      clubId: clubId ?? user.clubId,
+      subjectId: userId,
+      target: { table: "users", id: userId },
+      changes: changesBetween({ clubId: user.clubId, roles: user.roles }, { clubId, roles }),
+    });
   }
 }

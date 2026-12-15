@@ -22,6 +22,7 @@ export const passwordLinkQuery = (api: Api, token: string) =>
   });
 
 export const createPasswordLink = async (api: Api, userId: string) => unwrap(await api.users({ id: userId })["password-link"].post());
+export const anonymiseAccount = async (api: Api, userId: string) => unwrap(await api.users({ id: userId }).anonymise.post());
 export const endUserSessions = async (api: Api, userId: string) => unwrap(await api.users({ id: userId }).sessions.end.post());
 export const submitPasswordLink = async (api: Api, token: string, password: string): Promise<SessionUser> =>
   unwrap(await api.auth["password-link"].use.post({ token, password })).user;

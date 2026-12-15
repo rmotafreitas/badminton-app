@@ -1,9 +1,10 @@
+import type { AuditLog } from "@/audit";
 import type { PasswordLinkRepository, SessionRepository, SignInChallengeRepository } from "@/identity/ports";
 import type { Clock, HealthProbe, RateLimiter } from "./ports";
 
 /**
  * Daily cron: expired sessions, sign-in codes/links, set-password links and rate-limit windows are deleted, so
- * collections stay small.
+ * collections stay small; so are audit entries past their retention (5 years for data changes, 2 for access).
  */
 export class PurgeExpiredCredentials {
   constructor(
@@ -12,19 +13,21 @@ export class PurgeExpiredCredentials {
       challenges: SignInChallengeRepository;
       passwordLinks: PasswordLinkRepository;
       limiter: RateLimiter;
+      audit: Pick<AuditLog, "deleteExpired">;
       clock: Clock;
     },
   ) {}
 
-  async execute(): Promise<{ sessions: number; challenges: number; passwordLinks: number; rateLimits: number }> {
+  async execute(): Promise<{ sessions: number; challenges: number; passwordLinks: number; rateLimits: number; auditEvents: number }> {
     const now = this.deps.clock.now();
-    const [sessions, challenges, passwordLinks, rateLimits] = await Promise.all([
+    const [sessions, challenges, passwordLinks, rateLimits, auditEvents] = await Promise.all([
       this.deps.sessions.deleteExpired(now),
       this.deps.challenges.deleteExpired(now),
       this.deps.passwordLinks.deleteExpired(now),
       this.deps.limiter.purgeExpired(now),
+      this.deps.audit.deleteExpired(now),
     ]);
-    return { sessions, challenges, passwordLinks, rateLimits };
+    return { sessions, challenges, passwordLinks, rateLimits, auditEvents };
   }
 }
 

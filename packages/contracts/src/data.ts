@@ -23,6 +23,7 @@ export const DataFieldTypeSchema = z.enum([
   "sets",
   "bytes",
   "seconds",
+  "changes",
 ]);
 export type DataFieldType = z.infer<typeof DataFieldTypeSchema>;
 
@@ -52,6 +53,8 @@ export const DataTableSchema = z.object({
   fields: z.array(DataFieldSchema),
   /** `club`: the caller only sees their own club's rows. */
   scope: z.enum(["all", "club"]),
+  /** False for the audit trail: it is read where it is, never downloaded. */
+  canExport: z.boolean(),
   canCreate: z.boolean(),
   canUpdate: z.boolean(),
   canDelete: z.boolean(),
@@ -69,8 +72,12 @@ export const DataTableListSchema = z.array(DataTableSchema);
 
 /**
  * A cell. Dates are ISO strings, images are URLs (`/api/media/...`), sets are `{ team1Score, team2Score }[]`,
- * `ref` is an id (its display name is in `refs`), `refs`/`roles` are string arrays.
+ * `ref` is an id (its display name is in `refs`), `refs`/`roles` are string arrays, `changes` (audit trail) are
+ * `{ field, from, to }[]` as text (null: none, or a private value that isn't recorded).
  */
+export const DataChangeSchema = z.object({ field: z.string(), from: z.string().nullable(), to: z.string().nullable() });
+export type DataChange = z.infer<typeof DataChangeSchema>;
+
 export const DataValueSchema = z.union([
   z.string(),
   z.number(),
@@ -78,6 +85,7 @@ export const DataValueSchema = z.union([
   z.null(),
   z.array(z.string()),
   z.array(z.object({ team1Score: z.number(), team2Score: z.number() })),
+  z.array(DataChangeSchema),
 ]);
 export type DataValue = z.infer<typeof DataValueSchema>;
 

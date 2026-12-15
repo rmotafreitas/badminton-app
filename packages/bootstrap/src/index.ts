@@ -1,4 +1,7 @@
 import {
+  AnonymiseAccount,
+  type AuditLog,
+  Auditor,
   AcquireAnalysisLock,
   CompleteSignedUpload,
   DeleteRegistration,
@@ -139,6 +142,7 @@ import {
   cryptoSecrets,
   googleVerifier,
   MongoBackupSource,
+  PrismaAuditLog,
   MongoRateLimiter,
   mongoHealth,
   PrismaChallengeRepository,
@@ -194,6 +198,7 @@ export interface Infrastructure {
   readonly registrationForms: RegistrationFormRepository;
   readonly registrations: RegistrationRepository;
   readonly seasons: SeasonRepository;
+  readonly audit: AuditLog;
 }
 
 export type InfrastructureOverrides = Partial<Infrastructure>;
@@ -245,14 +250,19 @@ export function createInfrastructure(config: Config, overrides: InfrastructureOv
     registrationForms: new PrismaRegistrationFormRepository(db),
     registrations: new PrismaRegistrationRepository(db),
     seasons: new PrismaSeasonRepository(db),
+    audit: new PrismaAuditLog(db),
     ...overrides,
   };
 }
 
+/** Writes the audit trail for the use cases (cheap: one per module is fine). */
+const auditor = (infra: Infrastructure) => new Auditor({ log: infra.audit, clock: infra.clock, logger: infra.logger });
+
 /** One factory per bounded context: the use cases, constructed with their adapters. */
 export function createIdentityModule(infra: Infrastructure, settings: AppSettings) {
   const enabledProviders = settings.signInProviders ? new Set(settings.signInProviders) : undefined;
-  const common = { users: infra.users, secrets: infra.secrets, limiter: infra.limiter, clock: infra.clock };
+  const audit = auditor(infra);
+  const common = { users: infra.users, secrets: infra.secrets, limiter: infra.limiter, clock: infra.clock, audit };
   return {
     startSignIn: new StartSignIn({
       ...common,
@@ -278,6 +288,7 @@ export function createIdentityModule(infra: Infrastructure, settings: AppSetting
       challenges: infra.challenges,
       passwordLinks: infra.passwordLinks,
       limiter: infra.limiter,
+      audit: infra.audit,
       clock: infra.clock,
     }),
     createPasswordLink: new CreatePasswordLink({ ...common, passwordLinks: infra.passwordLinks, appOrigin: settings.appOrigin }),
@@ -287,7 +298,7 @@ export function createIdentityModule(infra: Infrastructure, settings: AppSetting
     getMySecurity: new GetMySecurity({ users: infra.users, sessions: infra.sessions, clock: infra.clock }),
     endMySession: new EndMySession({ sessions: infra.sessions }),
     endMyOtherSessions: new EndMyOtherSessions({ sessions: infra.sessions }),
-    endUserSessions: new EndUserSessions({ users: infra.users, sessions: infra.sessions }),
+    endUserSessions: new EndUserSessions({ users: infra.users, sessions: infra.sessions, audit }),
     checkReadiness: new CheckReadiness({ health: infra.health }),
     listUsers: new ListUsers({ users: infra.users }),
   };
@@ -319,7 +330,14 @@ const signInRevoker = (infra: Infrastructure) =>
   new SignInRevoker({ sessions: infra.sessions, passwordLinks: infra.passwordLinks, clock: infra.clock });
 
 export function createClubsModule(infra: Infrastructure, media: Pick<MediaModule, "imageCleanup">) {
-  const deps = { clubs: infra.clubs, users: infra.users, profiles: infra.profiles, imageCleanup: media.imageCleanup, revoker: signInRevoker(infra) };
+  const deps = {
+    clubs: infra.clubs,
+    users: infra.users,
+    profiles: infra.profiles,
+    imageCleanup: media.imageCleanup,
+    revoker: signInRevoker(infra),
+    audit: auditor(infra),
+  };
   return {
     getClub: new GetClub(deps),
     listClubs: new ListClubs(deps),
@@ -359,20 +377,24 @@ export function createDataModule(
     games: infra.games,
     rally: infra.rally,
     registrations: infra.registrations,
+    details: infra.memberDetails,
     storage: infra.storage,
     imageCleanup: modules.imageCleanup,
     revoker: signInRevoker(infra),
+    audit: auditor(infra),
   };
   const accounts = {
     createAccount: new CreateAccount(accountDeps),
     updateAccount: new UpdateAccount(accountDeps),
     deleteAccount: new DeleteAccount(accountDeps),
+    anonymiseAccount: new AnonymiseAccount(accountDeps),
   };
   const dataTables = new DataTables({
     ...modules,
     ...accounts,
     store: infra.records,
     clock: infra.clock,
+    audit: accountDeps.audit,
     sessions: infra.sessions,
     removeTrainingReview: new RemoveTrainingReview({ reviews: infra.reviews }),
     moderateRallySession: new ModerateRallySession({ sessions: infra.rally, users: infra.users, storage: infra.storage, clock: infra.clock }),
@@ -382,7 +404,7 @@ export function createDataModule(
 
 export function createGamesModule(infra: Infrastructure) {
   const ratings = new RatingService({ games: infra.games, users: infra.users, log: infra.logger });
-  const deps = { games: infra.games, users: infra.users, players: infra.players, ratings, clock: infra.clock };
+  const deps = { games: infra.games, users: infra.users, players: infra.players, ratings, clock: infra.clock, audit: auditor(infra) };
   return {
     ratings,
     registerGame: new RegisterGame(deps),
@@ -452,6 +474,8 @@ export function createRegistrationsModule(infra: Infrastructure) {
     registrations: infra.registrations,
     storage: infra.storage,
     clock: infra.clock,
+    audit: auditor(infra),
+    limiter: infra.limiter,
   };
   return {
     getRegistrationSheet: new GetRegistrationSheet(deps),
@@ -486,8 +510,8 @@ export function createSystemModule(infra: Infrastructure, settings: Pick<AppSett
       environment: settings.environment ?? "development",
       release: settings.release ?? null,
     }),
-    readBackupPage: new ReadBackupPage({ backups: infra.backups, limiter: infra.limiter, logger: infra.logger }),
-    endAllSessions: new EndAllSessions({ sessions: infra.sessions, logger: infra.logger }),
+    readBackupPage: new ReadBackupPage({ backups: infra.backups, limiter: infra.limiter, logger: infra.logger, audit: auditor(infra) }),
+    endAllSessions: new EndAllSessions({ sessions: infra.sessions, logger: infra.logger, audit: auditor(infra) }),
   };
 }
 

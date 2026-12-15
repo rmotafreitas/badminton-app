@@ -1,4 +1,14 @@
-import { type RecordCondition, type RecordQuery, type RecordRow, type RecordStore, type RecordValue, type TableKey, tableDef } from "@bb/application";
+import {
+  type AuditChanges,
+  type ChangeValue,
+  type RecordCondition,
+  type RecordQuery,
+  type RecordRow,
+  type RecordStore,
+  type RecordValue,
+  type TableKey,
+  tableDef,
+} from "@bb/application";
 import { isObjectId } from "@bb/domain";
 import type { Database } from "@/shared/database";
 
@@ -19,10 +29,20 @@ interface TableMapping {
   readonly related?: Readonly<Record<string, readonly [string, string]>>;
   /** Stored column per registry field, when they differ (club `picture` → `pictureVersion`). */
   readonly columns?: Readonly<Record<string, string>>;
+  /** Stored value → registry value, per field, when it needs reshaping. */
+  readonly read?: Readonly<Record<string, (raw: unknown) => RecordValue>>;
   readonly label: (row: Row) => string;
 }
 
 export const escapeRegex = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/** An audit entry's `{ field: { from, to } }` as rows of text. */
+export function changeRows(raw: unknown): ChangeValue[] {
+  if (!raw || typeof raw !== "object") return [];
+  const text = (v: unknown): string | null =>
+    v === undefined || v === null ? null : Array.isArray(v) ? v.join(", ") : typeof v === "object" ? JSON.stringify(v) : String(v);
+  return Object.entries(raw as AuditChanges).map(([field, change]) => ({ field, from: text(change?.from), to: text(change?.to) }));
+}
 
 const day = (d: unknown) => (d instanceof Date ? d.toISOString().slice(0, 10) : "");
 
@@ -105,6 +125,27 @@ const MAPPINGS: Record<TableKey, TableMapping> = {
     model: (db) => db.rateLimitBucket as unknown as Delegate,
     select: { id: true, key: true, count: true, windowStart: true, expiresAt: true },
     label: (r) => String(r.key ?? ""),
+  },
+  auditEvents: {
+    model: (db) => db.auditEvent as unknown as Delegate,
+    select: {
+      id: true,
+      at: true,
+      kind: true,
+      action: true,
+      actorId: true,
+      subjectId: true,
+      clubId: true,
+      targetTable: true,
+      targetId: true,
+      detail: true,
+      changes: true,
+      ip: true,
+      requestId: true,
+      expiresAt: true,
+    },
+    read: { changes: changeRows },
+    label: (r) => `${String(r.action ?? "")}${r.detail ? ` · ${r.detail}` : ""}`,
   },
 };
 
@@ -207,7 +248,8 @@ export class PrismaRecordStore implements RecordStore {
     for (const field of tableDef(table)?.fields ?? []) {
       const related = m.related?.[field.key];
       const raw = related ? (row[related[0]] as Row | null)?.[related[1]] : row[m.columns?.[field.key] ?? field.key];
-      values[field.key] = (raw ?? null) as RecordValue;
+      const read = m.read?.[field.key];
+      values[field.key] = read ? read(raw) : ((raw ?? null) as RecordValue);
     }
     return { id: String(row.id), values };
   }

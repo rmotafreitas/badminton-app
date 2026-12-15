@@ -2,6 +2,7 @@ import type { Clock, ResolvedSession, ResolveSession } from "@bb/application";
 import type { ErrorResponse } from "@bb/contracts";
 import type { Actor, User } from "@bb/domain";
 import { Elysia } from "elysia";
+import { clientIp } from "./client-ip";
 import { appendSetCookie, clearedSessionCookie, readCookie, SESSION_COOKIE, sessionCookie } from "./cookies";
 import { currentRequestId } from "./request-context";
 
@@ -18,6 +19,12 @@ const unauthenticated = (set: { headers: Record<string, unknown> }): ErrorRespon
  * A session close to expiry is extended (sliding), and the cookie re-sent with its new Max-Age.
  * Authorization (who may do what) is NOT here: it lives in the use cases.
  */
+/** The actor, carrying the request it came from (the audit trail records its id and address). */
+const withRequest = (actor: Actor, request: Request, set: { headers: Record<string, unknown> }): Actor => ({
+  ...actor,
+  request: { id: currentRequestId(set), ip: clientIp(request) },
+});
+
 export function authentication(resolveSession: Pick<ResolveSession, "execute">, clock: Clock) {
   const resolve = async (request: Request, set: { headers: Record<string, unknown> }): Promise<ResolvedSession | null> => {
     const header = request.headers.get("cookie");
@@ -37,13 +44,13 @@ export function authentication(resolveSession: Pick<ResolveSession, "execute">, 
       async resolve({ request, set, status }) {
         const session = await resolve(request, set);
         if (!session) return status(401, unauthenticated(set));
-        return { actor: session.actor as Actor, user: session.user as User };
+        return { actor: withRequest(session.actor, request, set), user: session.user as User };
       },
     },
     optionalAuth: {
       async resolve({ request, set }) {
         const session = await resolve(request, set);
-        return { actor: (session?.actor ?? null) as Actor | null, user: (session?.user ?? null) as User | null };
+        return { actor: session ? withRequest(session.actor, request, set) : null, user: (session?.user ?? null) as User | null };
       },
     },
   });

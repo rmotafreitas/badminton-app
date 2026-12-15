@@ -12,13 +12,15 @@ import {
   rolesAfterLeavingClub,
   type Role,
   type User,
+  ANONYMOUS_NAME,
 } from "@bb/domain";
+import { type Auditor, changesBetween, initialValues } from "@/audit";
 import type { ClubRepository } from "@/clubs";
 import type { GameRepository } from "@/games";
 import type { ImageCleanup } from "@/media";
 import type { ProfileRepository } from "@/profiles";
 import type { RallySessionRepository } from "@/rally";
-import type { RegistrationRepository } from "@/registrations";
+import type { MemberDetailsRepository, RegistrationRepository } from "@/registrations";
 import type { ObjectStorage } from "@/shared";
 import { isEmail, normalizeEmail, normalizePhone } from "./phone";
 import type { SignInRevoker } from "./passwords";
@@ -40,10 +42,12 @@ interface Deps {
   readonly profiles: Pick<ProfileRepository, "update">;
   readonly games: Pick<GameRepository, "countForUser">;
   readonly rally: Pick<RallySessionRepository, "findForUser">;
-  readonly registrations: Pick<RegistrationRepository, "listByUser">;
+  readonly registrations: Pick<RegistrationRepository, "listByUser" | "delete">;
+  readonly details: Pick<MemberDetailsRepository, "erase">;
   readonly storage: Pick<ObjectStorage, "delete">;
   readonly imageCleanup: ImageCleanup;
   readonly revoker: Pick<SignInRevoker, "revoke">;
+  readonly audit: Auditor;
 }
 
 export const cleanPersonName = (name: string) => {
@@ -91,13 +95,22 @@ export class CreateAccount {
     const roles = accountRoles(input.roles ?? []);
     const shape = accountShapeProblem(roles, input.clubId ?? null);
     if (shape) throw new BusinessRuleViolation(shape, "system_admin_no_club");
-    return this.deps.users.createInvited({
+    const user = await this.deps.users.createInvited({
       email: contact.email ?? undefined,
       phone: contact.phone ?? undefined,
       name: input.name === undefined ? undefined : cleanPersonName(input.name),
       roles,
       clubId: input.clubId ?? null,
     });
+    await this.deps.audit.record({
+      action: "account.created",
+      actor,
+      clubId: user.clubId,
+      subjectId: user.id,
+      target: { table: "users", id: user.id },
+      changes: initialValues({ name: user.name, email: user.email, phone: user.phone, roles: user.roles, clubId: user.clubId }),
+    });
+    return user;
   }
 }
 
@@ -130,9 +143,28 @@ export class UpdateAccount {
     if (input.isActive === false && user.isActive) await this.deps.revoker.revoke(userId);
     if (input.clubId !== undefined && input.clubId !== user.clubId) await this.deps.users.setClub(userId, input.clubId);
     if (input.roles || movesClub) await this.deps.users.setRoles(userId, nextRoles);
-    if (input.name !== undefined) await this.deps.profiles.update(userId, { name: cleanPersonName(input.name) });
+    const name = input.name === undefined ? undefined : cleanPersonName(input.name);
+    if (name !== undefined) await this.deps.profiles.update(userId, { name });
     const updated = await this.deps.users.findById(userId);
     if (!updated) throw new NotFound("User not found.", "user_not_found");
+    const changes = changesBetween(
+      { name: user.name || null, email: user.email, phone: user.phone, roles: user.roles, clubId: user.clubId, isActive: user.isActive },
+      {
+        name: name === undefined ? undefined : name || null,
+        email: contact.email,
+        phone: contact.phone,
+        roles: input.roles || movesClub ? nextRoles : undefined,
+        clubId: input.clubId,
+        isActive: input.isActive,
+      },
+    );
+    if (changes) {
+      // The club it was in, and the one it moved to, both see it.
+      const clubs = [...new Set([user.clubId, updated.clubId])];
+      for (const clubId of clubs.length ? clubs : [null]) {
+        await this.deps.audit.record({ action: "account.updated", actor, clubId, subjectId: userId, target: { table: "users", id: userId }, changes });
+      }
+    }
     return updated;
   }
 }
@@ -143,7 +175,8 @@ export class DeleteAccount {
   async execute({ actor, userId }: { actor: Actor; userId: string }): Promise<void> {
     if (!isSystemAdmin(actor)) throw new Forbidden();
     if (userId === actor.userId) throw new BusinessRuleViolation("You can't delete your own account.", "self_delete");
-    if (!isObjectId(userId) || !(await this.deps.users.findById(userId))) throw new NotFound("User not found.", "user_not_found");
+    const user = isObjectId(userId) ? await this.deps.users.findById(userId) : null;
+    if (!user) throw new NotFound("User not found.", "user_not_found");
     const history = (await this.deps.games.countForUser(userId)) + (await this.deps.rally.findForUser(userId)).length;
     if (history > 0) throw new Conflict("This account has games or recordings, so deactivate it instead.", "user_has_history");
     // Registrations and details go with the account (cascade); their signed scans live in storage, so delete those.
@@ -152,5 +185,38 @@ export class DeleteAccount {
     const images = await this.deps.imageCleanup.collect("profile", userId);
     await this.deps.users.delete(userId);
     await this.deps.imageCleanup.discard(images, "account_deleted");
+    await this.deps.audit.scrub(userId);
+    // No name: the account is gone, and the entry shouldn't keep who it was.
+    await this.deps.audit.record({ action: "account.deleted", actor, clubId: user.clubId, subjectId: userId, target: { table: "users", id: userId } });
+  }
+}
+
+/**
+ * The right to erasure for someone with history (GDPR art. 17): the account stays so their games and ratings stay
+ * whole, but it becomes "Deleted player". Contact, password, sign-in methods, sessions and links, picture and profile,
+ * personal details, registrations and their signed scans go, and past audit entries about them are scrubbed.
+ * System admins only; it can't be undone.
+ */
+export class AnonymiseAccount {
+  constructor(private readonly deps: Deps) {}
+  async execute({ actor, userId }: { actor: Actor; userId: string }): Promise<User> {
+    if (!isSystemAdmin(actor)) throw new Forbidden();
+    if (userId === actor.userId) throw new BusinessRuleViolation("You can't anonymise your own account.", "self_anonymise");
+    const user = isObjectId(userId) ? await this.deps.users.findById(userId) : null;
+    if (!user) throw new NotFound("User not found.", "user_not_found");
+    const images = await this.deps.imageCleanup.collect("profile", userId);
+    for (const registration of await this.deps.registrations.listByUser(userId)) {
+      if (registration.signedFileKey) await this.deps.storage.delete(registration.signedFileKey);
+      await this.deps.registrations.delete(registration.id);
+    }
+    await this.deps.details.erase(userId);
+    await this.deps.revoker.revoke(userId);
+    await this.deps.users.anonymise(userId, ANONYMOUS_NAME);
+    await this.deps.imageCleanup.discard(images, "account_anonymised");
+    await this.deps.audit.scrub(userId);
+    await this.deps.audit.record({ action: "account.anonymised", actor, clubId: user.clubId, subjectId: userId, target: { table: "users", id: userId } });
+    const updated = await this.deps.users.findById(userId);
+    if (!updated) throw new NotFound("User not found.", "user_not_found");
+    return updated;
   }
 }

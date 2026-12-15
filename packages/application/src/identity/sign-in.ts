@@ -1,4 +1,14 @@
-import { type AuthProvider, BadRequest, BusinessRuleViolation, Forbidden, type User, Unauthenticated, type VerifiedIdentity } from "@bb/domain";
+import {
+  type AuthProvider,
+  BadRequest,
+  BusinessRuleViolation,
+  Forbidden,
+  type RequestOrigin,
+  type User,
+  Unauthenticated,
+  type VerifiedIdentity,
+} from "@bb/domain";
+import type { Auditor } from "@/audit";
 import { type AttemptBudget, type Clock, enforceRateLimit, limitedAttempt, type RateLimiter } from "@/shared";
 import { isEmail, normalizeEmail, normalizePhone } from "./phone";
 import type {
@@ -117,10 +127,21 @@ interface CompleteDeps {
   readonly secrets: Secrets;
   readonly limiter: RateLimiter;
   readonly clock: Clock;
+  readonly audit: Auditor;
   readonly registrationOpen: boolean;
   /** Undefined: every method. */
   readonly enabledProviders?: ReadonlySet<AuthProvider>;
 }
+
+/** Where a sign-in came from: the device it opens a session for, and the request (for limits and the audit trail). */
+export interface SignInContext {
+  readonly userAgent: string | null;
+  readonly ip?: string | null;
+  readonly requestId?: string;
+}
+
+const originOf = (context: SignInContext): RequestOrigin | null =>
+  context.requestId ? { id: context.requestId, ip: context.ip ?? null } : context.ip ? { id: "", ip: context.ip } : null;
 
 export interface IssuedSession {
   readonly user: User;
@@ -145,12 +166,53 @@ export async function openSession(
 export class CompleteSignIn {
   constructor(private readonly deps: CompleteDeps) {}
 
-  async execute(input: CompleteSignInInput, context: { userAgent: string | null; ip?: string | null }): Promise<IssuedSession> {
+  async execute(input: CompleteSignInInput, context: SignInContext): Promise<IssuedSession> {
     ensureEnabled(this.deps.enabledProviders, input.provider);
-    const identity = await this.verify(input, context.ip ?? null);
+    const origin = originOf(context);
+    let identity: VerifiedIdentity;
+    try {
+      identity = await this.verify(input, context.ip ?? null);
+    } catch (error) {
+      // Only attempts that were checked: one refused by a rate limit isn't written (that would let a flood write).
+      if (error instanceof Unauthenticated) {
+        const subject = await this.claimedAccount(input).catch(() => null);
+        await this.deps.audit.record({
+          action: "signin.failed",
+          origin,
+          clubId: subject?.clubId,
+          subjectId: subject?.id,
+          target: subject ? { table: "users", id: subject.id } : null,
+          detail: input.provider,
+        });
+      }
+      throw error;
+    }
     const user = await this.findOrCreate(identity);
-    if (!user.isActive) throw new Forbidden("This account is deactivated.", "account_deactivated");
-    return { user, ...(await openSession(this.deps, user.id, context.userAgent)) };
+    const entry = { origin, actorId: user.id, clubId: user.clubId, subjectId: user.id, target: { table: "users" as const, id: user.id } };
+    if (!user.isActive) {
+      await this.deps.audit.record({ ...entry, action: "signin.failed", detail: `${input.provider}: deactivated` });
+      throw new Forbidden("This account is deactivated.", "account_deactivated");
+    }
+    const issued = await openSession(this.deps, user.id, context.userAgent);
+    await this.deps.audit.record({ ...entry, action: "signin.succeeded", detail: input.provider });
+    return { user, ...issued };
+  }
+
+  /** The account a failed attempt named (its email or phone), if there is one. */
+  private async claimedAccount(input: CompleteSignInInput): Promise<User | null> {
+    const { users } = this.deps;
+    switch (input.provider) {
+      case "password": {
+        const raw = input.identifier.trim();
+        return raw.includes("@") ? users.findByEmail(normalizeEmail(raw)) : users.findByPhone(normalizePhone(raw));
+      }
+      case "email-code":
+        return users.findByEmail(normalizeEmail(input.email));
+      case "phone":
+        return users.findByPhone(normalizePhone(input.phone));
+      default:
+        return null;
+    }
   }
 
   private async verify(input: CompleteSignInInput, ip: string | null): Promise<VerifiedIdentity> {

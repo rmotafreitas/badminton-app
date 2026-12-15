@@ -16,6 +16,7 @@ import {
   rolesAfterLeavingClub,
   type User,
 } from "@bb/domain";
+import { type Auditor, changesBetween, initialValues } from "@/audit";
 import { cleanPersonName, contactFor, normalizeEmail, normalizePhone, type SignInRevoker, type UserRepository } from "@/identity";
 import type { ProfileRepository } from "@/profiles";
 import type { ClubRepository } from "./ports";
@@ -23,6 +24,7 @@ import type { ClubRepository } from "./ports";
 interface Deps {
   readonly clubs: ClubRepository;
   readonly users: UserRepository;
+  readonly audit: Auditor;
 }
 
 /** The club, after checking `actor` may manage it. Outsiders get NotFound (the club's existence is private). */
@@ -91,13 +93,23 @@ export class AddClubMember {
       if (!user) {
         // Nobody with that address yet: invite them (validates the address and that nobody else uses the other one).
         const contact = await contactFor(users, { email: email || undefined, phone: phone || undefined }, null);
-        return users.createInvited({
+        const invited = await users.createInvited({
           email: contact.email ?? undefined,
           phone: contact.phone ?? undefined,
           name: input.name === undefined ? undefined : cleanPersonName(input.name),
           roles: clubMemberRoles(input.roles ?? []),
           clubId,
         });
+        await this.deps.audit.record({
+          action: "member.added",
+          actor,
+          clubId,
+          subjectId: invited.id,
+          target: { table: "users", id: invited.id },
+          detail: "invite",
+          changes: initialValues({ name: invited.name, email: invited.email, phone: invited.phone, roles: invited.roles }),
+        });
+        return invited;
       }
     }
     if (isSystemAdmin(user)) throw new Conflict("System admins run the platform: they aren't club members.", "system_admin_not_member");
@@ -108,7 +120,16 @@ export class AddClubMember {
     await users.setClub(user.id, clubId);
     // Club roles from a previous club don't carry over; the ones asked for here apply, as they do for an invite.
     const requested = "userId" in input ? [] : (input.roles ?? []);
-    await users.setRoles(user.id, clubMemberRoles([...rolesAfterLeavingClub(user.roles), ...requested]));
+    const roles = clubMemberRoles([...rolesAfterLeavingClub(user.roles), ...requested]);
+    await users.setRoles(user.id, roles);
+    await this.deps.audit.record({
+      action: "member.added",
+      actor,
+      clubId,
+      subjectId: user.id,
+      target: { table: "users", id: user.id },
+      changes: changesBetween({ clubId: user.clubId, roles: user.roles }, { clubId, roles }),
+    });
     return (await users.findById(user.id)) ?? user;
   }
 }
@@ -123,7 +144,16 @@ export class RemoveClubMember {
     if (problem) throw new BusinessRuleViolation(problem, "last_club_admin");
     await keepsAnActiveAdmin(this.deps.users, actor, club.members, userId);
     await this.deps.users.setClub(userId, null);
-    await this.deps.users.setRoles(userId, rolesAfterLeavingClub(member.roles));
+    const roles = rolesAfterLeavingClub(member.roles);
+    await this.deps.users.setRoles(userId, roles);
+    await this.deps.audit.record({
+      action: "member.removed",
+      actor,
+      clubId,
+      subjectId: userId,
+      target: { table: "users", id: userId },
+      changes: changesBetween({ clubId, roles: member.roles }, { clubId: null, roles }),
+    });
   }
 }
 
@@ -139,6 +169,10 @@ export class SetMemberRoles {
     if (problem) throw new BusinessRuleViolation(problem, "last_club_admin");
     if (!next.includes("CLUB_ADMIN")) await keepsAnActiveAdmin(this.deps.users, actor, club.members, userId);
     await this.deps.users.setRoles(userId, next);
+    const changes = changesBetween({ roles: member.roles }, { roles: next });
+    if (changes) {
+      await this.deps.audit.record({ action: "member.roles_changed", actor, clubId, subjectId: userId, target: { table: "users", id: userId }, changes });
+    }
     return next;
   }
 }
@@ -196,6 +230,20 @@ export class UpdateClubMember {
     if (name !== undefined) await this.deps.profiles.update(userId, { name });
     const updated = await users.findById(userId);
     if (!updated) throw new NotFound("This person isn't a member of the club.", "not_a_member");
+    const diff = changesBetween(
+      { name: user.name || null, email: user.email, phone: user.phone, roles: user.roles, isActive: user.isActive },
+      { name: name === undefined ? undefined : name || null, email: contact.email, phone: contact.phone, roles: nextRoles ?? undefined, isActive: changes.isActive },
+    );
+    if (diff) {
+      await this.deps.audit.record({
+        action: diff.roles && Object.keys(diff).length === 1 ? "member.roles_changed" : "member.updated",
+        actor,
+        clubId,
+        subjectId: userId,
+        target: { table: "users", id: userId },
+        changes: diff,
+      });
+    }
     return updated;
   }
 }

@@ -347,3 +347,32 @@ model Registration {
     @@unique([userId, clubId, season])
     @@index([clubId, season])
 }
+
+/// The audit trail (docs/architecture.md, "Audit trail"): append-only, pruned at `expiresAt` by the daily cron. No
+/// relations on purpose: an entry outlives the member, club or game it is about.
+model AuditEvent {
+    id          String   @id @default(auto()) @map("_id") @db.ObjectId
+    at          DateTime
+    /// "data" (kept 5 years) or "access" (2 years).
+    kind        String
+    action      String
+    actorId     String?  @db.ObjectId
+    clubId      String?  @db.ObjectId
+    /// The person it is about: anonymising them scrubs `changes`, `detail` and the address of their own entries.
+    subjectId   String?  @db.ObjectId
+    targetTable String?
+    targetId    String?  @db.ObjectId
+    detail      String?
+    /// `{ field: { from?, to? } }`; personal details are named without values. Never a secret.
+    changes     Json?
+    ip          String?
+    requestId   String?
+    expiresAt   DateTime
+
+    @@index([at])
+    @@index([clubId, at])
+    @@index([actorId, at])
+    @@index([subjectId, at])
+    @@index([action, at])
+    @@index([expiresAt])
+}

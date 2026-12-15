@@ -1,4 +1,6 @@
 import type {
+  AuditLog,
+  NewAuditEvent,
   ClubRepository,
   BackupDocument,
   BackupSource,
@@ -95,6 +97,8 @@ export class FakeStore {
   orphans = new Map<string, { reason: string; at: Date }>();
   /** Registration details, club form settings and registrations. */
   registration = fakeRegistrationTables();
+  /** The audit trail, oldest first. */
+  audit: (NewAuditEvent & { id: string })[] = [];
   /** Readiness probe answer (tests flip it to simulate a database outage). */
   healthy = true;
 
@@ -172,6 +176,24 @@ export function fakeUsers(store: FakeStore): UserRepository {
     setPassword: async (userId, passwordHash, at) => {
       const row = store.users.get(userId);
       if (row) store.users.set(userId, { ...row, passwordHash, passwordSetAt: at });
+    },
+    anonymise: async (userId, name) => {
+      const row = store.users.get(userId);
+      if (!row) return;
+      store.users.set(userId, { ...row, email: null, phone: null, passwordHash: null, passwordSetAt: null, lastAccess: null, isActive: false, roles: ["PLAYER"] });
+      for (const [key, id] of store.authMethods) if (id === userId) store.authMethods.delete(key);
+      const profile = store.profiles.get(userId);
+      store.profiles.set(userId, {
+        ...(profile ?? { updatedAt: new Date() }),
+        name,
+        birthday: null,
+        sex: null,
+        bio: null,
+        photo: null,
+        photoVersion: null,
+        banner: null,
+        bannerVersion: null,
+      } as ProfileRow);
     },
     delete: async (userId) => {
       store.users.delete(userId);
@@ -676,6 +698,35 @@ export function fakeBackups(store: FakeStore): BackupSource {
 
 export const silentLogger = { info() {}, warn() {}, error() {} };
 
+/** The audit trail in memory (`store.audit`), with the Mongo adapter's scrub. */
+export function fakeAuditLog(store: FakeStore): AuditLog {
+  return {
+    append: async (event) => {
+      store.audit.push({ ...event, id: nextId() });
+    },
+    deleteExpired: async (now) => {
+      const before = store.audit.length;
+      store.audit = store.audit.filter((e) => e.expiresAt.getTime() >= now.getTime());
+      return before - store.audit.length;
+    },
+    scrub: async (userId) => {
+      let changed = 0;
+      store.audit = store.audit.map((e) => {
+        if (e.subjectId === userId) {
+          changed++;
+          return { ...e, changes: null, detail: null, ip: null };
+        }
+        if (e.actorId === userId) {
+          changed++;
+          return { ...e, ip: null };
+        }
+        return e;
+      });
+      return changed;
+    },
+  };
+}
+
 /** A complete in-memory `Infrastructure`: real use cases, no database, no network. */
 export function fakeInfrastructure(options: { storageConfigured?: boolean } = {}) {
   const clock = new FakeClock();
@@ -715,6 +766,7 @@ export function fakeInfrastructure(options: { storageConfigured?: boolean } = {}
     registrationForms: fakeRegistrationForms(store.registration),
     registrations: fakeRegistrations(store, store.registration),
     seasons: fakeSeasons(store.registration),
+    audit: fakeAuditLog(store),
   };
   return { infra, store, clock, limiter, players };
 }

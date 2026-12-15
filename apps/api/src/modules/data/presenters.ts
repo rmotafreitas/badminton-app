@@ -23,6 +23,7 @@ export const presentDataTable = (t: TableView): DataTable => ({
     max: f.max,
   })),
   scope: t.scope,
+  canExport: t.canExport,
   canCreate: t.canCreate,
   canUpdate: t.canUpdate,
   canDelete: t.canDelete,

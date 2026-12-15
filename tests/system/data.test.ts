@@ -33,8 +33,8 @@ describe("data: which tables a role sees", () => {
   it("system admins see every table; club admins and coaches their club's; players none", async () => {
     const w = world();
     const keys = async (u: { id: string }) => (await json(await get(w.api, w.cookie(u), "/api/data"))).map((t: any) => t.key);
-    expect(await keys(w.admin)).toEqual(["clubs", "users", "games", "trainingReviews", "rallySessions", "authMethods", "authSessions", "signInCodes", "rateLimits"]);
-    expect(await keys(w.clubAdmin)).toEqual(["clubs", "users", "games"]);
+    expect(await keys(w.admin)).toEqual(["clubs", "users", "games", "trainingReviews", "rallySessions", "authMethods", "authSessions", "signInCodes", "rateLimits", "auditEvents"]);
+    expect(await keys(w.clubAdmin)).toEqual(["clubs", "users", "games", "auditEvents"]);
     expect(await keys(w.coach)).toEqual(["clubs", "users", "games"]);
     expect(await keys(w.player)).toEqual([]);
     expect((await get(w.api, w.cookie(w.player), "/api/data/users")).status).toBe(404);
@@ -152,9 +152,12 @@ describe("data: listing", () => {
     await admin.games.post({ clubId: w.club.id, type: "SINGLES", team1PlayerIds: [w.coach.id], team2PlayerIds: [w.clubAdmin.id], team1Points: 21, team2Points: 9 });
     // A club admin sees only the related tables they may open.
     const counts = await json(await get(w.api, w.cookie(w.clubAdmin), `/api/data/users/${w.player.id}/related`));
-    expect(counts).toEqual([{ table: "games", label: { en: "Games", pt: "Jogos" }, count: 2 }]);
+    expect(counts).toEqual([
+      { table: "games", label: { en: "Games", pt: "Jogos" }, count: 2 },
+      { table: "auditEvents", label: { en: "Audit trail", pt: "Registo de atividade" }, count: 0 },
+    ]);
     const forAdmin = await json(await get(w.api, w.cookie(w.admin), `/api/data/users/${w.player.id}/related`));
-    expect(forAdmin.map((c: any) => c.table)).toEqual(["games", "rallySessions", "trainingReviews", "authMethods", "authSessions"]);
+    expect(forAdmin.map((c: any) => c.table)).toEqual(["games", "rallySessions", "trainingReviews", "authMethods", "authSessions", "auditEvents"]);
     // Either team counts: the player is on team 1 of one game and team 2 of the other.
     const games = await json(await get(w.api, w.cookie(w.clubAdmin), `/api/data/games?of=users:${w.player.id}`));
     expect(games.total).toBe(2);

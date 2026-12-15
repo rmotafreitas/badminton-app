@@ -205,6 +205,7 @@ export function DataTablePage({ tableKey, search, onSearch }: { tableKey: string
         actions={
           table && (
             <div className="flex gap-2">
+              {table.canExport && (
               <ExportButton
                 name={tableKey}
                 title={label(table.label)}
@@ -215,6 +216,7 @@ export function DataTablePage({ tableKey, search, onSearch }: { tableKey: string
                 lang={label.lang}
                 disabled={!total}
               />
+              )}
               {table.canCreate && (
                 <Button onClick={() => setOpen("new")}>
                   <PlusIcon /> {dict.data.new}

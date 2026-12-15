@@ -19,10 +19,11 @@ import {
   SIGNED_FILE_TYPES,
   type User,
 } from "@bb/domain";
+import { type Auditor, changedFieldNames, changesBetween } from "@/audit";
 import type { ClubRepository } from "@/clubs";
 import type { UserRepository } from "@/identity";
 import type { ProfileRepository } from "@/profiles";
-import type { Clock, ObjectStorage } from "@/shared";
+import type { Clock, ObjectStorage, RateLimiter } from "@/shared";
 import type { MemberDetailsRepository, RegistrationFormRepository, RegistrationRepository, SeasonRepository } from "./ports";
 import { clubCategories, currentSeason } from "./seasons";
 
@@ -36,6 +37,9 @@ interface Deps {
   readonly registrations: RegistrationRepository;
   readonly storage: ObjectStorage;
   readonly clock: Clock;
+  readonly audit: Auditor;
+  /** Keeps "details opened" to one entry per admin, member and hour (a sheet refetches on every focus). */
+  readonly limiter: Pick<RateLimiter, "hit">;
 }
 
 // ── Validation ───────────────────────────────────────────────────────────────
@@ -116,6 +120,15 @@ const formOf = async (deps: Deps, clubId: string): Promise<RegistrationForm> => 
   return stored ? { declaration: stored.declaration, footer: stored.footer } : DEFAULT_REGISTRATION_FORM;
 };
 
+/** The common part of a registration's audit entry: whose it is, which club, which season. */
+const registrationEntry = (actor: Actor, r: Registration) => ({
+  actor,
+  clubId: r.clubId,
+  subjectId: r.userId,
+  target: { table: "registrations" as const, id: r.id },
+  detail: r.season,
+});
+
 async function registrationFor(deps: Deps, actor: Actor, id: string, mode: "view" | "manage"): Promise<Registration> {
   const registration = isObjectId(id) ? await deps.registrations.findById(id) : null;
   if (!registration) throw new NotFound("Registration not found.", "registration_not_found");
@@ -165,6 +178,10 @@ export class GetRegistrationSheet {
       phone: own.phone ?? user.phone,
       email: own.email ?? user.email,
     };
+    // A club admin opening someone's sheet reads their private details: that's on the record.
+    if (user.id !== actor.userId && (await this.deps.limiter.hit(`audit:details:${actor.userId}:${user.id}`, 3600, 1)).allowed) {
+      await this.deps.audit.record({ action: "details.viewed", actor, clubId: club.id, subjectId: user.id, target: { table: "users", id: user.id } });
+    }
     return {
       user,
       club,
@@ -198,19 +215,34 @@ export class SaveMemberDetails {
     if (user.id !== actor.userId && !canManageRegistrations(actor, user.clubId ?? "")) throw new Forbidden();
     const guardian = input.guardian ? cleanPerson(input.guardian) : null;
     const emptyGuardian = guardian && Object.values(guardian).every((v) => v === null);
-    return this.deps.details.save(user.id, {
+    const next = {
       person: cleanPerson(input.person),
       nib: text(input.nib?.replace(/\s/g, ""), 34, "NIB/IBAN"),
       guardian: emptyGuardian ? null : guardian,
-    });
+    };
+    const before = user.id === actor.userId ? null : await this.deps.details.find(user.id);
+    const saved = await this.deps.details.save(user.id, next);
+    // Someone else editing them (their club admin). Field names only: the values are the private part.
+    if (user.id !== actor.userId) {
+      const changes = {
+        ...changedFieldNames(before?.person ?? null, next.person),
+        ...changedFieldNames({ nib: before?.nib ?? null }, { nib: next.nib }),
+        ...changedFieldNames(before?.guardian ?? null, next.guardian ?? {}, "guardian."),
+      };
+      if (Object.keys(changes).length) {
+        await this.deps.audit.record({ action: "details.saved", actor, clubId: user.clubId, subjectId: user.id, target: { table: "users", id: user.id }, changes });
+      }
+    }
+    return saved;
   }
 }
 
 /** The right to erasure for one's own details. Registrations the club already holds stay (its records). */
 export class EraseMyDetails {
-  constructor(private readonly deps: Pick<Deps, "details">) {}
-  execute({ actor }: { actor: Actor }) {
-    return this.deps.details.erase(actor.userId);
+  constructor(private readonly deps: Pick<Deps, "details" | "users" | "audit">) {}
+  async execute({ actor }: { actor: Actor }) {
+    await this.deps.details.erase(actor.userId);
+    await this.deps.audit.record({ action: "details.erased", actor, clubId: actor.clubId, subjectId: actor.userId, target: { table: "users", id: actor.userId } });
   }
 }
 
@@ -281,12 +313,19 @@ export class UpdateRegistration {
     const approved = received && (changes.approved ?? !!registration.approvedAt);
     if (changes.approved && !received) throw new BusinessRuleViolation("Record the signed form first.", "not_signed");
     const now = this.deps.clock.now();
-    return this.deps.registrations.update(id, {
+    const notes = changes.notes !== undefined ? text(changes.notes, 500, "Notes") : undefined;
+    const updated = await this.deps.registrations.update(id, {
       signedReceived: received,
       approvedAt: approved ? (registration.approvedAt ?? now) : null,
       approvedById: approved ? (registration.approvedById ?? actor.userId) : null,
-      ...(changes.notes !== undefined && { notes: text(changes.notes, 500, "Notes") }),
+      ...(notes !== undefined && { notes }),
     });
+    const diff = changesBetween(
+      { signedReceived: registration.signedReceived, approved: !!registration.approvedAt, notes: registration.notes },
+      { signedReceived: received, approved, notes },
+    );
+    if (diff) await this.deps.audit.record({ ...registrationEntry(actor, registration), action: "registration.updated", changes: diff });
+    return updated;
   }
 }
 
@@ -314,7 +353,9 @@ export class CompleteSignedUpload {
     if (!key.startsWith(fileKeyPrefix(registration)) || key.includes("..")) throw new BusinessRuleViolation("Invalid key.", "invalid_file_key");
     if (!(SIGNED_FILE_TYPES as readonly string[]).includes(contentType)) throw new BusinessRuleViolation("Upload a PDF or a photo.", "bad_file_type");
     if (registration.signedFileKey && registration.signedFileKey !== key) await this.deps.storage.delete(registration.signedFileKey);
-    return this.deps.registrations.update(id, { signedFileKey: key, signedFileType: contentType, signedReceived: true });
+    const updated = await this.deps.registrations.update(id, { signedFileKey: key, signedFileType: contentType, signedReceived: true });
+    await this.deps.audit.record({ ...registrationEntry(actor, registration), action: "registration.scan_uploaded" });
+    return updated;
   }
 }
 
@@ -324,6 +365,9 @@ export class GetSignedFileUrl {
   async execute({ actor, id }: { actor: Actor; id: string }) {
     const registration = await registrationFor(this.deps, actor, id, "view");
     if (!registration.signedFileKey) throw new NotFound("No scan uploaded.", "no_scan");
+    if (registration.userId !== actor.userId) {
+      await this.deps.audit.record({ ...registrationEntry(actor, registration), action: "registration.scan_viewed" });
+    }
     return { url: await this.deps.storage.presignGet(registration.signedFileKey, 10 * 60), contentType: registration.signedFileType };
   }
 }
@@ -333,7 +377,9 @@ export class RemoveSignedFile {
   async execute({ actor, id }: { actor: Actor; id: string }): Promise<Registration> {
     const registration = await registrationFor(this.deps, actor, id, "manage");
     if (registration.signedFileKey) await this.deps.storage.delete(registration.signedFileKey);
-    return this.deps.registrations.update(id, { signedFileKey: null, signedFileType: null });
+    const updated = await this.deps.registrations.update(id, { signedFileKey: null, signedFileType: null });
+    if (registration.signedFileKey) await this.deps.audit.record({ ...registrationEntry(actor, registration), action: "registration.scan_removed" });
+    return updated;
   }
 }
 
@@ -343,6 +389,11 @@ export class DeleteRegistration {
     const registration = await registrationFor(this.deps, actor, id, "manage");
     if (registration.signedFileKey) await this.deps.storage.delete(registration.signedFileKey);
     await this.deps.registrations.delete(id);
+    await this.deps.audit.record({
+      ...registrationEntry(actor, registration),
+      action: "registration.deleted",
+      changes: changesBetween({ categories: registration.categories, approved: !!registration.approvedAt }, { categories: [], approved: false }),
+    });
   }
 }
 
@@ -362,8 +413,11 @@ export class UpdateRegistrationForm {
     if (!(await this.deps.clubs.findById(clubId))) throw new NotFound("Club not found.", "club_not_found");
     // An old form still holds the season and fee: they become the first season before the text is saved without them.
     await currentSeason(this.deps, clubId);
+    const before = await formOf(this.deps, clubId);
     const clean = cleanForm(form);
     await this.deps.forms.save(clubId, clean);
+    const changes = changesBetween({ declaration: before.declaration, footer: before.footer }, { declaration: clean.declaration, footer: clean.footer });
+    if (changes) await this.deps.audit.record({ action: "form.updated", actor, clubId, changes });
     return clean;
   }
 }

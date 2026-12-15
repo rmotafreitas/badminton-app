@@ -35,6 +35,8 @@ const PT: Readonly<Record<string, string>> = {
   already_member: "Já é membro deste clube.",
   in_other_club: "Esta pessoa pertence a outro clube. Pede a um administrador do sistema para a mudar.",
   self_deactivate: "Não podes desativar a tua própria conta.",
+  self_anonymise: "Não podes anonimizar a tua própria conta.",
+  not_exportable: "Esta tabela não pode ser exportada.",
   club_not_found: "Este clube não existe, ou não o podes ver.",
   not_a_member: "Esta pessoa não é membro do clube.",
   member_not_found: "Este membro não existe, ou não o podes ver.",

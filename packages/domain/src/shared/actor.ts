@@ -9,6 +9,15 @@ export interface Actor {
   readonly sessionId: string;
   readonly roles: readonly Role[];
   readonly clubId: string | null;
+  /** The HTTP request it came from (the audit trail records it). Absent outside a request (scripts, tests). */
+  readonly request?: RequestOrigin;
+}
+
+export interface RequestOrigin {
+  /** The `x-request-id` the client gets back. */
+  readonly id: string;
+  /** Null when the address isn't known (local server, tests). */
+  readonly ip: string | null;
 }
 
 export const isSystemAdmin = (actor: Pick<Actor, "roles">): boolean => actor.roles.includes("SYSTEM_ADMIN");
