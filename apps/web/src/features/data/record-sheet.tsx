@@ -47,7 +47,8 @@ function RelatedLinks({ table, rowId, clubId, onNavigate }: { table: DataTable; 
   const viewer = useSessionUser();
   const counts = useQuery({ ...dataRelatedQuery(api, table.key, rowId), enabled: table.related.length > 0 });
   // A member's registration lives on the club's Registrations page, for the admins of that club.
-  const registration = table.key === "users" && viewer.roles.includes("CLUB_ADMIN") && !!clubId && clubId === viewer.clubId;
+  const registration =
+    table.key === "users" && !!clubId && (viewer.roles.includes("SYSTEM_ADMIN") || (viewer.roles.includes("CLUB_ADMIN") && clubId === viewer.clubId));
   if (!table.related.length && !registration) return null;
   return (
     <section className="mt-4">
@@ -66,7 +67,7 @@ function RelatedLinks({ table, rowId, clubId, onNavigate }: { table: DataTable; 
           );
         })}
         {registration && (
-          <Link to="/club-registrations" search={{ member: rowId }} className={linkRow} onClick={onNavigate}>
+          <Link to="/club-registrations" search={{ member: rowId, club: clubId ?? undefined }} className={linkRow} onClick={onNavigate}>
             <span>{dict.registration.clubTitle}</span>
             <CaretRightIcon className="size-4 text-muted-foreground" />
           </Link>

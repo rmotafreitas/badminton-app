@@ -67,6 +67,13 @@ const PT: Readonly<Record<string, string>> = {
   own_account: "Muda a tua palavra-passe e os teus dispositivos na página da tua conta.",
   phone_needed: "Adiciona primeiro o número de telemóvel: é com ele que a pessoa entra.",
   device_not_found: "Esse dispositivo já não tem sessão iniciada.",
+  season_exists: "O clube já tem uma época com esse nome.",
+  season_current: "Torne outra época a atual antes de apagar esta.",
+  season_in_use: "Há inscrições nesta época: não pode ser apagada.",
+  season_not_found: "Essa época já não existe.",
+  invalid_season: "Verifique o nome, as datas e as quotas da época.",
+  invalid_category: "Verifique os nomes das categorias.",
+  category_in_use: "Há inscrições nessa categoria: não pode ser removida.",
   unknown_collection: "Essa coleção não faz parte das cópias de segurança.",
   invalid_cursor: "Página inválida.",
   // Profiles and training

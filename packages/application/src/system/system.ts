@@ -17,6 +17,7 @@ export const BACKUP_COLLECTIONS = [
   "RallySession",
   "MemberDetails",
   "Registration",
+  "Season",
   "OrphanedObject",
 ] as const;
 export type BackupCollection = (typeof BACKUP_COLLECTIONS)[number];

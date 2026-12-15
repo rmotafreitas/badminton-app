@@ -38,7 +38,11 @@ describe("registration details", () => {
     const before = (await me.registrations.me.get()).data!;
     expect(before.person).toMatchObject({ fullName: "Ricardo Freitas", email: "ricardo@test.pt", phone: "967083100", nif: null });
     expect(before.hasStoredDetails).toBe(false);
-    expect(before.form.season).toBe("2024");
+    // A new club's first season is this year's, the old single fee as its membership quota.
+    expect(before.season).toMatchObject({ name: "2026", current: true });
+    expect([before.season.startsOn, before.season.endsOn].map((d) => new Date(d).toISOString().slice(0, 10))).toEqual(["2026-01-01", "2026-12-31"]);
+    expect(before.season.prices).toEqual([{ label: "Quota de sócio", amountEuros: 15, per: "year", quota: true }]);
+    expect(before.categories.map((c) => c.code)).toEqual(["ATLETA", "FORMACAO", "PRATICANTE", "SOCIO"]);
     expect(before.club.name).toBe("Clube Badminton Gaia");
 
     const saved = (await me.registrations.me.details.put(details)).data!;
@@ -91,13 +95,13 @@ describe("registrations", () => {
     const me = w.api.as(w.ricardo);
     expect((await me.registrations.me.prepare.post({ categories: [] })).status).toBe(422);
     const prepared = (await me.registrations.me.prepare.post({ categories: ["FORMACAO"] })).data!;
-    expect(prepared).toMatchObject({ season: "2024", categories: ["FORMACAO"], status: "pending" });
+    expect(prepared).toMatchObject({ season: "2026", categories: ["FORMACAO"], status: "pending" });
     // Printing again just updates the boxes.
     expect((await me.registrations.me.prepare.post({ categories: ["FORMACAO", "SOCIO"] })).data?.id).toBe(prepared.id);
 
     const club = w.api.as(w.admin);
     const list = (await club.registrations.clubs({ id: w.club.id }).get()).data!;
-    expect(list.season).toBe("2024");
+    expect(list.season).toBe("2026");
     expect(list.rows.find((r) => r.member.id === w.ricardo.id)?.registration?.status).toBe("pending");
     expect(list.rows.find((r) => r.member.id === w.ana.id)?.registration).toBeNull();
 
@@ -122,15 +126,13 @@ describe("registrations", () => {
     expect((await w.api.as(w.otherAdmin).registrations.clubs({ id: w.club.id }).get()).status).toBe(404);
   });
 
-  it("the club's form text sets the season and fee", async () => {
+  it("the club's form text is the declaration and footer", async () => {
     const w = world();
     const club = w.api.as(w.admin);
     const form = (await club.registrations.clubs({ id: w.club.id }).form.get()).data!;
-    expect(form.feeEuros).toBe(15);
-    expect((await club.registrations.clubs({ id: w.club.id }).form.put({ ...form, season: "2025/2026", feeEuros: 20 })).status).toBe(200);
-    expect((await w.api.as(w.ricardo).registrations.me.get()).data?.form).toMatchObject({ season: "2025/2026", feeEuros: 20 });
-    const prepared = (await w.api.as(w.ricardo).registrations.me.prepare.post({ categories: ["ATLETA"] })).data!;
-    expect(prepared.season).toBe("2025/2026");
+    expect(Object.keys(form).sort()).toEqual(["declaration", "footer"]);
+    expect((await club.registrations.clubs({ id: w.club.id }).form.put({ ...form, footer: "NIF: 1" })).status).toBe(200);
+    expect((await w.api.as(w.ricardo).registrations.me.get()).data?.form.footer).toBe("NIF: 1");
     expect((await w.api.as(w.coach).registrations.clubs({ id: w.club.id }).form.put(form)).status).toBe(404);
   });
 

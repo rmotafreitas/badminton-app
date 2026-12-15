@@ -1,4 +1,4 @@
-import type { PersonalDetails, RegistrationCategory, RegistrationSheet } from "@bb/contracts";
+import type { PersonalDetails, RegistrationSheet } from "@bb/contracts";
 
 /** Club logos are served as WebP; PDFs take PNG or JPEG, so the browser re-draws it as PNG. Best effort. */
 async function logoPng(url: string | null): Promise<{ bytes: Uint8Array; type: "png" } | null> {
@@ -32,25 +32,32 @@ const hasAny = (p: PersonalDetails | null) => !!p && Object.values(p).some((v) =
 
 const formatEuros = (value: number) => `${value.toFixed(2).replace(".", ",")}€`;
 
+/** What `{fee}` prints: the season's membership quota, or a blank to fill in by hand when it has none. */
+export const quotaText = (season: RegistrationSheet["season"]): string => {
+  const quota = season.prices.find((p) => p.quota);
+  return quota ? formatEuros(quota.amountEuros) : "______€";
+};
+
 export const fileName = (sheet: RegistrationSheet) =>
-  `Ficha de inscricao ${sheet.form.season.replace(/[^\w-]+/g, "-")} - ${(sheet.person.fullName ?? sheet.member.name ?? "membro")
+  `Ficha de inscricao ${sheet.season.name.replace(/[^\w-]+/g, "-")} - ${(sheet.person.fullName ?? sheet.member.name ?? "membro")
     .normalize("NFD")
     .replace(/[̀-ͯ]/g, "")
     .replace(/[^\w ]+/g, "")}.pdf`;
 
 /** Draws the member's form (pdf-lib loads only now: it isn't in any page's bundle). */
-export async function buildFormPdf(sheet: RegistrationSheet, categories: readonly RegistrationCategory[]): Promise<Blob> {
+export async function buildFormPdf(sheet: RegistrationSheet, categories: readonly string[]): Promise<Blob> {
   const [{ buildRegistrationPdf }, logo] = await Promise.all([import("./pdf"), logoPng(sheet.club.pictureUrl)]);
   const declaration = sheet.form.declaration
-    .replaceAll("{fee}", formatEuros(sheet.form.feeEuros))
-    .replaceAll("{season}", sheet.form.season)
+    .replaceAll("{fee}", quotaText(sheet.season))
+    .replaceAll("{season}", sheet.season.name)
     .replaceAll("{club}", sheet.club.name);
   const bytes = await buildRegistrationPdf({
     clubName: sheet.club.name,
     logo,
     form: sheet.form,
+    season: sheet.season.name,
     declaration,
-    categories,
+    boxes: sheet.categories.map((c) => ({ label: c.label, checked: categories.includes(c.code) })),
     person: sheet.person,
     nib: sheet.nib,
     // The guardian's block is for minors; an adult's stays blank even if something was saved once.

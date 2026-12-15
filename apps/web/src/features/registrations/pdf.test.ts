@@ -1,7 +1,7 @@
 import { inflateSync } from "node:zlib";
 import { PDFDocument } from "pdf-lib";
 import { describe, expect, it } from "vitest";
-import { isMinor } from "./download";
+import { isMinor, quotaText } from "./download";
 import { buildRegistrationPdf, type RegistrationPdfInput } from "./pdf";
 
 const person = {
@@ -23,9 +23,15 @@ const person = {
 
 const input: RegistrationPdfInput = {
   clubName: "Clube Badminton de Gaia",
-  form: { season: "2025/2026", feeEuros: 15, declaration: "", footer: "NIF: 510376690\nclube@gmail.com" },
+  form: { declaration: "", footer: "NIF: 510376690\nclube@gmail.com" },
+  season: "2025/2026",
   declaration: "Declaro que tomei conhecimento do valor da quota anual de sócio no valor de 15,00€.",
-  categories: ["FORMACAO"],
+  boxes: [
+    { label: "Atleta", checked: false },
+    { label: "Formação", checked: true },
+    { label: "Praticante", checked: false },
+    { label: "Sócio", checked: false },
+  ],
   person,
   nib: null,
   guardian: null,
@@ -64,6 +70,13 @@ describe("registration PDF", () => {
     for (const text of ["Ricardo Freitas", "255402015", "4405", "663", "2004", "FICHA DE INSCRI"]) expect(raw).toContain(hex(text));
   });
 
+  it("prints the club's own category boxes, however many", async () => {
+    const boxes = ["Atleta", "Formação", "Praticante", "Sócio", "Veterano", "Escolinha de Sábado"].map((label) => ({ label, checked: label === "Veterano" }));
+    const raw = contents(await buildRegistrationPdf({ ...input, boxes }));
+    for (const label of ["ATLETA", "VETERANO", "ESCOLINHA DE S"]) expect(raw).toContain(hex(label));
+    expect(contents(await buildRegistrationPdf({ ...input, boxes: [{ label: "Sócio", checked: true }] }))).toContain(hex("S"));
+  });
+
   it("survives characters the PDF fonts can't print", async () => {
     await expect(buildRegistrationPdf({ ...input, person: { ...person, fullName: "Zoë 🏸 Ł" } })).resolves.toBeInstanceOf(Uint8Array);
   });
@@ -76,5 +89,25 @@ describe("isMinor", () => {
     expect(isMinor("2008-11-09", day)).toBe(false);
     expect(isMinor("2004-12-04", day)).toBe(false);
     expect(isMinor(null, day)).toBe(false);
+  });
+});
+
+describe("quotaText", () => {
+  const season = (prices: { label: string; amountEuros: number; per: "once" | "month" | "year"; quota: boolean }[]) => ({
+    id: "a".repeat(24),
+    name: "2026",
+    startsOn: "2026-01-01",
+    endsOn: "2026-12-31",
+    current: true,
+    prices,
+  });
+  it("is the membership quota line, whatever else the price list holds", () => {
+    const prices = [
+      { label: "Inscrição (sénior)", amountEuros: 35, per: "once" as const, quota: false },
+      { label: "Quota de sócio", amountEuros: 15, per: "year" as const, quota: true },
+      { label: "Anual", amountEuros: 342, per: "year" as const, quota: false },
+    ];
+    expect(quotaText(season(prices))).toBe("15,00€");
+    expect(quotaText(season(prices.map((p) => ({ ...p, quota: false }))))).toBe("______€");
   });
 });

@@ -51,7 +51,7 @@ function useNav(user: SessionUser) {
         ...(user.clubId ? [{ to: "/standings", label: nav.standings, icon: RankingIcon }] : []),
         { to: "/users", label: nav.members, icon: UsersIcon },
         ...(hasRole(user, "SYSTEM_ADMIN") ? [{ to: "/clubs", label: nav.clubs, icon: BuildingsIcon }] : []),
-        ...(user.clubId && hasRole(user, "SYSTEM_ADMIN", "CLUB_ADMIN") ? [{ to: "/club-registrations", label: nav.registrations, icon: CertificateIcon }] : []),
+        ...(hasRole(user, "SYSTEM_ADMIN") || (user.clubId && hasRole(user, "CLUB_ADMIN")) ? [{ to: "/club-registrations", label: nav.registrations, icon: CertificateIcon }] : []),
         ...(isStaff(user) ? [{ to: "/data", label: nav.data, icon: DatabaseIcon }] : []),
         ...(hasRole(user, "SYSTEM_ADMIN") ? [{ to: "/system", label: nav.system, icon: HardDrivesIcon }] : []),
       ],

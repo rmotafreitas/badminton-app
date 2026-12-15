@@ -1,6 +1,13 @@
 import {
   ClubRegistrationListSchema,
+  ClubRegistrationsQuerySchema,
   CompleteSignedUploadBodySchema,
+  RegistrationCategorySchema,
+  RegistrationSetupSchema,
+  SaveCategoriesBodySchema,
+  SeasonBodySchema,
+  SeasonParamsSchema,
+  SeasonSchema,
   ErrorResponseSchema,
   IdParamsSchema,
   PrepareRegistrationBodySchema,
@@ -18,7 +25,7 @@ import { Elysia } from "elysia";
 import { z } from "zod";
 import type { Authentication } from "@/http";
 import type { ApiDeps } from "@/modules/deps";
-import { presentClubRegistrations, presentRegistration, presentRegistrationSheet } from "./presenters";
+import { presentClubRegistrations, presentRegistration, presentRegistrationSheet, presentSeason } from "./presenters";
 
 const errors = { 400: ErrorResponseSchema, 401: ErrorResponseSchema, 403: ErrorResponseSchema, 404: ErrorResponseSchema, 409: ErrorResponseSchema, 422: ErrorResponseSchema };
 
@@ -72,11 +79,55 @@ export function registrationRoutes(auth: Authentication, deps: ApiDeps) {
         presentRegistration(await deps.prepareRegistration.execute({ actor, userId: params.userId, categories: body.categories })),
       { auth: true, params: UserParamsSchema, body: PrepareRegistrationBodySchema, response: { 200: RegistrationSchema, ...errors } },
     )
-    .get("/clubs/:id", async ({ actor, params }) => presentClubRegistrations(await deps.listClubRegistrations.execute({ actor, clubId: params.id })), {
+    .get(
+      "/clubs/:id",
+      async ({ actor, params, query }) => presentClubRegistrations(await deps.listClubRegistrations.execute({ actor, clubId: params.id, season: query.season })),
+      { auth: true, params: IdParamsSchema, query: ClubRegistrationsQuerySchema, response: { 200: ClubRegistrationListSchema, ...errors } },
+    )
+    // Seasons and categories ("Seasons and categories" on the club's registrations page).
+    .get(
+      "/clubs/:id/setup",
+      async ({ actor, params }) => {
+        const setup = await deps.getRegistrationSetup.execute({ actor, clubId: params.id });
+        return {
+          seasons: setup.seasons.map((s) => ({ ...presentSeason(s), registrations: s.registrations })),
+          categories: setup.categories.map((c) => ({ ...c })),
+        };
+      },
+      { auth: true, params: IdParamsSchema, response: { 200: RegistrationSetupSchema, ...errors } },
+    )
+    .post("/clubs/:id/seasons", async ({ actor, params, body }) => presentSeason(await deps.createSeason.execute({ actor, clubId: params.id, input: body })), {
       auth: true,
       params: IdParamsSchema,
-      response: { 200: ClubRegistrationListSchema, ...errors },
+      body: SeasonBodySchema,
+      response: { 200: SeasonSchema, ...errors },
     })
+    .put(
+      "/clubs/:id/seasons/:seasonId",
+      async ({ actor, params, body }) => presentSeason(await deps.updateSeason.execute({ actor, clubId: params.id, seasonId: params.seasonId, input: body })),
+      { auth: true, params: SeasonParamsSchema, body: SeasonBodySchema, response: { 200: SeasonSchema, ...errors } },
+    )
+    .post(
+      "/clubs/:id/seasons/:seasonId/current",
+      async ({ actor, params, status }) => {
+        await deps.setCurrentSeason.execute({ actor, clubId: params.id, seasonId: params.seasonId });
+        return status(204, undefined);
+      },
+      { auth: true, params: SeasonParamsSchema, response: { 204: z.void(), ...errors } },
+    )
+    .delete(
+      "/clubs/:id/seasons/:seasonId",
+      async ({ actor, params, status }) => {
+        await deps.deleteSeason.execute({ actor, clubId: params.id, seasonId: params.seasonId });
+        return status(204, undefined);
+      },
+      { auth: true, params: SeasonParamsSchema, response: { 204: z.void(), ...errors } },
+    )
+    .put(
+      "/clubs/:id/categories",
+      ({ actor, params, body }) => deps.saveRegistrationCategories.execute({ actor, clubId: params.id, categories: body.categories }),
+      { auth: true, params: IdParamsSchema, body: SaveCategoriesBodySchema, response: { 200: z.array(RegistrationCategorySchema), ...errors } },
+    )
     .get("/clubs/:id/form", ({ actor, params }) => deps.getRegistrationForm.execute({ actor, clubId: params.id }), {
       auth: true,
       params: IdParamsSchema,

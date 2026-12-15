@@ -11,6 +11,13 @@ import {
   PrepareRegistration,
   type RegistrationFormRepository,
   type RegistrationRepository,
+  type SeasonRepository,
+  GetRegistrationSetup,
+  CreateSeason,
+  UpdateSeason,
+  SetCurrentSeason,
+  DeleteSeason,
+  SaveRegistrationCategories,
   RemoveSignedFile,
   RequestSignedUpload,
   SaveMemberDetails,
@@ -146,6 +153,7 @@ import {
   PrismaRecordStore,
   PrismaRegistrationFormRepository,
   PrismaRegistrationRepository,
+  PrismaSeasonRepository,
   PrismaRallySessionRepository,
   PrismaSessionRepository,
   PrismaTrainingReviewRepository,
@@ -185,6 +193,7 @@ export interface Infrastructure {
   readonly memberDetails: MemberDetailsRepository;
   readonly registrationForms: RegistrationFormRepository;
   readonly registrations: RegistrationRepository;
+  readonly seasons: SeasonRepository;
 }
 
 export type InfrastructureOverrides = Partial<Infrastructure>;
@@ -235,6 +244,7 @@ export function createInfrastructure(config: Config, overrides: InfrastructureOv
     memberDetails: new PrismaMemberDetailsRepository(db),
     registrationForms: new PrismaRegistrationFormRepository(db),
     registrations: new PrismaRegistrationRepository(db),
+    seasons: new PrismaSeasonRepository(db),
     ...overrides,
   };
 }
@@ -438,6 +448,7 @@ export function createRegistrationsModule(infra: Infrastructure) {
     profiles: infra.profiles,
     details: infra.memberDetails,
     forms: infra.registrationForms,
+    seasons: infra.seasons,
     registrations: infra.registrations,
     storage: infra.storage,
     clock: infra.clock,
@@ -456,6 +467,12 @@ export function createRegistrationsModule(infra: Infrastructure) {
     deleteRegistration: new DeleteRegistration(deps),
     getRegistrationForm: new GetRegistrationForm(deps),
     updateRegistrationForm: new UpdateRegistrationForm(deps),
+    getRegistrationSetup: new GetRegistrationSetup(deps),
+    createSeason: new CreateSeason(deps),
+    updateSeason: new UpdateSeason(deps),
+    setCurrentSeason: new SetCurrentSeason(deps),
+    deleteSeason: new DeleteSeason(deps),
+    saveRegistrationCategories: new SaveRegistrationCategories(deps),
   };
 }
 

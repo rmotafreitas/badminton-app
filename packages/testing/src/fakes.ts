@@ -31,7 +31,7 @@ import type {
 import { normalizePhone } from "@bb/application";
 import type { Infrastructure } from "@bb/bootstrap";
 import { fakeRecords } from "./fake-records";
-import { fakeMemberDetails, fakeRegistrationForms, fakeRegistrations, fakeRegistrationTables } from "./fake-registrations";
+import { fakeMemberDetails, fakeRegistrationForms, fakeRegistrations, fakeRegistrationTables, fakeSeasons } from "./fake-registrations";
 import {
   type AuthProvider,
   BusinessRuleViolation,
@@ -714,6 +714,7 @@ export function fakeInfrastructure(options: { storageConfigured?: boolean } = {}
     memberDetails: fakeMemberDetails(store, store.registration),
     registrationForms: fakeRegistrationForms(store.registration),
     registrations: fakeRegistrations(store, store.registration),
+    seasons: fakeSeasons(store.registration),
   };
   return { infra, store, clock, limiter, players };
 }

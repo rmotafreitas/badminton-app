@@ -70,14 +70,49 @@ model Club {
     /// Version of `profilePicture` / `banner` (see Profile.photoVersion). Images: a data URL or a bucket key.
     pictureVersion String?
     bannerVersion  String?
-    /// The club's registration form text (season, fee, declaration, footer). Null = the default form.
+    /// The club's registration form text (declaration, footer). Null = the default form. Older forms also hold
+    /// `season` and `feeEuros`, which became the club's first Season (scripts/migrate-seasons.ts).
     registrationForm Json?
+    /// The boxes at the top of the registration form, in order. Empty = the four default ones.
+    registrationCategories RegistrationCategoryItem[]
     createdAt      DateTime @default(now())
     updatedAt      DateTime @updatedAt
 
     users         User[]
     games         Game[]
     registrations Registration[]
+    seasons       Season[]
+}
+
+type RegistrationCategoryItem {
+    code  String
+    label String
+}
+
+/// One line of a season's price list. `per`: once, month or year. `quota`: what {fee} prints on the form.
+type SeasonPrice {
+    label       String
+    amountEuros Float
+    per         String
+    quota       Boolean
+}
+
+/// A club's season ("época"). Registrations refer to it by name; exactly one per club is current.
+model Season {
+    id        String      @id @default(auto()) @map("_id") @db.ObjectId
+    clubId    String      @db.ObjectId
+    name      String
+    /// YYYY-MM-DD.
+    startsOn  String
+    endsOn    String
+    prices    SeasonPrice[]
+    current   Boolean     @default(false)
+    createdAt DateTime    @default(now())
+    updatedAt DateTime    @updatedAt
+
+    club Club @relation(fields: [clubId], references: [id], onDelete: Cascade)
+
+    @@unique([clubId, name])
 }
 
 enum GameType {

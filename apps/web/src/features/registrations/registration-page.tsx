@@ -1,6 +1,6 @@
 import type { RegistrationCategory, RegistrationSheet } from "@bb/contracts";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { CheckCircleIcon, ClockIcon, DownloadSimpleIcon, IdentificationCardIcon, ListChecksIcon, PencilSimpleIcon, ShieldCheckIcon, SignatureIcon } from "@phosphor-icons/react";
+import { CheckCircleIcon, ClockIcon, DownloadSimpleIcon, IdentificationCardIcon, ReceiptIcon, ListChecksIcon, PencilSimpleIcon, ShieldCheckIcon, SignatureIcon } from "@phosphor-icons/react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { useAppContext } from "@/app/context";
@@ -30,30 +30,40 @@ import { Spinner } from "@/shared/ui/spinner";
 import { eraseMyDetails, invalidateRegistrations, myRegistrationQuery, prepareRegistration, registrationKeys } from "./api";
 import { DetailsSheet, PERSON_KEYS } from "./details-sheet";
 import { saveOrShare } from "@/shared/lib/share";
+import { useCategoryLabel } from "./categories";
 import { buildFormPdf, fileName } from "./download";
+import { PriceList } from "./prices";
 
-export const CATEGORIES: RegistrationCategory[] = ["ATLETA", "FORMACAO", "PRATICANTE", "SOCIO"];
-
-/** Tick boxes of the form, as big chips. */
-export function CategoryChips({ value, onChange, disabled }: { value: RegistrationCategory[]; onChange: (v: RegistrationCategory[]) => void; disabled?: boolean }) {
-  const t = useDictionary().ui.registration;
+/** Tick boxes of the form (the club's own categories), as big chips. */
+export function CategoryChips({
+  categories,
+  value,
+  onChange,
+  disabled,
+}: {
+  categories: readonly RegistrationCategory[];
+  value: string[];
+  onChange: (v: string[]) => void;
+  disabled?: boolean;
+}) {
+  const label = useCategoryLabel();
   return (
     <div className="flex flex-wrap gap-2">
-      {CATEGORIES.map((c) => {
-        const on = value.includes(c);
+      {categories.map((c) => {
+        const on = value.includes(c.code);
         return (
           <button
-            key={c}
+            key={c.code}
             type="button"
             aria-pressed={on}
             disabled={disabled}
-            onClick={() => onChange(on ? value.filter((x) => x !== c) : [...value, c])}
+            onClick={() => onChange(on ? value.filter((x) => x !== c.code) : [...value, c.code])}
             className={cn(
               "tap-target h-11 rounded-full border px-4 text-sm font-medium transition-colors disabled:opacity-60",
               on ? "border-primary bg-primary text-primary-foreground" : "bg-background hover:bg-muted",
             )}
           >
-            {t.cat[c]}
+            {label(c)}
           </button>
         );
       })}
@@ -72,7 +82,7 @@ export function useDownloadForm(sheet: RegistrationSheet | undefined, userId?: s
   const t = useDictionary().ui.registration;
   const say = useErrorMessage();
   return useMutation({
-    mutationFn: async (categories: RegistrationCategory[]) => {
+    mutationFn: async (categories: string[]) => {
       if (!sheet) return;
       const registration = await prepareRegistration(api, userId, categories);
       queryClient.setQueryData(userId ? registrationKeys.member(userId) : registrationKeys.me(), { ...sheet, registration });
@@ -109,9 +119,10 @@ export function RegistrationView({ sheet, userId }: { sheet: RegistrationSheet; 
   const dict = useDictionary().ui;
   const t = dict.registration;
   const [editing, setEditing] = useState(false);
-  const [categories, setCategories] = useState<RegistrationCategory[]>([...(sheet.registration?.categories ?? [])]);
+  const [categories, setCategories] = useState<string[]>([...(sheet.registration?.categories ?? [])]);
   const download = useDownloadForm(sheet, userId);
   const approved = sheet.registration?.status === "approved";
+  const ticked = approved ? [...(sheet.registration?.categories ?? [])] : categories;
   const missing = missingCount(sheet);
   return (
     <div className="space-y-4">
@@ -123,11 +134,21 @@ export function RegistrationView({ sheet, userId }: { sheet: RegistrationSheet; 
           </CardTitle>
         </CardHeader>
         <CardContent className="space-y-4">
-          <CategoryChips value={approved ? [...(sheet.registration?.categories ?? [])] : categories} onChange={setCategories} disabled={approved} />
-          <Button className="h-12 w-full text-base sm:w-auto" disabled={download.isPending || (!approved && categories.length === 0)} onClick={() => download.mutate(approved ? [...(sheet.registration?.categories ?? [])] : categories)}>
+          <CategoryChips categories={sheet.categories} value={ticked} onChange={setCategories} disabled={approved} />
+          <Button className="h-12 w-full text-base sm:w-auto" disabled={download.isPending || ticked.length === 0} onClick={() => download.mutate(ticked)}>
             {download.isPending ? <Spinner /> : <DownloadSimpleIcon />} {download.isPending ? t.generating : t.download}
           </Button>
           {!approved && categories.length === 0 && <p className="text-sm text-muted-foreground">{t.categoryNeeded}</p>}
+        </CardContent>
+      </Card>
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2">
+            <TitleIcon icon={ReceiptIcon} /> {fmt(t.pricesTitle, { season: sheet.season.name })}
+          </CardTitle>
+        </CardHeader>
+        <CardContent>
+          <PriceList prices={sheet.season.prices} />
         </CardContent>
       </Card>
       <Card>
@@ -195,7 +216,7 @@ export function RegistrationPage() {
   const data = sheet.data;
   return (
     <Page>
-      <PageHeader title={t.title} description={data && fmt(t.subtitle, { season: data.form.season, club: data.club.name })} />
+      <PageHeader title={t.title} description={data && fmt(t.subtitle, { season: data.season.name, club: data.club.name })} />
       <Card className="py-4">
         <CardContent>
           <p className="mb-2 text-sm font-medium">{t.stepsTitle}</p>

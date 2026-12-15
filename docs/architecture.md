@@ -213,8 +213,22 @@ Members print their club's season registration form pre-filled, sign it and hand
 - **Details** (`MemberDetails`: BI/CC, NIF, address, NIB, a legal guardian for minors) are private: the person, their
   club's admins and system admins (`canSeePersonalDetails`); not coaches. The person can erase them. Gaps are filled
   from the profile/account (name, sex, birthday, phone, email). The web never persists these queries to IndexedDB.
-- **Form text** is per club (`Club.registrationForm`: season, fee, declaration with `{fee}` `{season}` `{club}`,
-  footer), defaulting to CFBG's 2024 form (`DEFAULT_REGISTRATION_FORM`). The logo is the club picture.
+- **Form text** is per club (`Club.registrationForm`: declaration with `{fee}` `{season}` `{club}`, footer),
+  defaulting to CFBG's 2024 form (`DEFAULT_REGISTRATION_FORM`). The logo is the club picture.
+- **Seasons** (`Season`, `registrations/seasons.ts`): name, start and end, a **price list** and exactly one current
+  per club; members register for the current one. Clubs run calendar-year seasons ("Época 2026"), so that's what a new
+  club starts with and what "Add a season" proposes; any name and dates work. Registrations refer to a season **by
+  name**: renaming one moves its registrations along. A club without seasons gets its first one on first use
+  (`currentSeason`): the season its old form printed, else its newest registration's, else this year, with the old
+  single fee as its membership quota. The current season and any season with registrations can't be deleted.
+- **Prices** are the club's own lines, like its fee sheet ("Inscrição (sénior) 35 €", "Quota de sócio 15 € / ano",
+  "Mensalidade 30 € / mês"): an amount and once, a month or a year. At most one is the membership quota, which is what
+  `{fee}` prints on the form (a blank when there's none). Members see the list on their registration page.
+- **Categories** are the boxes at the top of the form, per club (`Club.registrationCategories`; empty = the four
+  defaults), at most 6, in the form's order. They carry no price. Registrations store a category's `code`, so
+  renaming a box doesn't touch them; a new one gets a code from its name. A box registrations use can't be removed.
+  Defaults the club didn't rename show translated in the app; the PDF always prints the club's own names.
+- Both are edited in "Seasons and categories" on the club's Registrations page. System admins pick the club there.
 - **The PDF is drawn in the browser** (`features/registrations/pdf.ts`, pdf-lib, standard fonts, always Portuguese).
   pdf-lib loads only when someone taps Download. Phones get the share sheet (print, Files, WhatsApp).
 - **One `Registration` per member, club and season**, created when the form is first downloaded. The club admin ticks
@@ -224,6 +238,10 @@ Members print their club's season registration form pre-filled, sign it and hand
   Deleting an account deletes its scans.
 
 After deploying: `bun run db:push` (new collections and the unique `userId+clubId+season` index).
+
+**Deploying seasons:** `bun run db:push` (the `Season` collection), then `bun run db:migrate-seasons --dry-run` and
+without `--dry-run`: each club's first season from its old form (its fee as the quota), and the old fields leave the
+form. Idempotent.
 
 **Deploying set-password links:** `bun run db:push` (the `PasswordLink` collection), then `bun run db:backfill-passwords`
 (`--dry-run` first) so accounts that already had a password get `passwordSetAt` and leave the "No password" view.

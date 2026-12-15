@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import { decodeStoredImage, normalizePhone } from "@bb/application";
-import { canManageAccount, DEFAULT_RATING, passwordProblem, gameOutcome, gameRatings, isCalendarDay, lineupProblem, MIN_RATING, NEW_PLAYER_GAMES, performance, rateGame, ratingTimeline, replayRatings, sameResult, scoreProblem, setScoreProblem } from "@bb/domain";
+import { canManageAccount, categoryCode, DEFAULT_RATING, quotaOf, seasonDates, seasonOf, passwordProblem, gameOutcome, gameRatings, isCalendarDay, lineupProblem, MIN_RATING, NEW_PLAYER_GAMES, performance, rateGame, ratingTimeline, replayRatings, sameResult, scoreProblem, setScoreProblem } from "@bb/domain";
 
 describe("ratings", () => {
   const set = (team1Score: number, team2Score: number) => ({ team1Score, team2Score });
@@ -310,5 +310,35 @@ describe("passwords", () => {
     expect(canManageAccount(admin, { id: "a", clubId: "c1", roles: ["PLAYER"] })).toBe(false);
     expect(canManageAccount({ ...admin, roles: ["PLAYER", "COACH"] }, { id: "b", clubId: "c1", roles: ["PLAYER"] })).toBe(false);
     expect(canManageAccount({ ...admin, roles: ["SYSTEM_ADMIN"], clubId: null }, { id: "b", clubId: null, roles: ["SYSTEM_ADMIN"] })).toBe(true);
+  });
+});
+
+describe("seasons and categories", () => {
+  it("{fee} is the membership quota line of the price list", () => {
+    const prices = [
+      { label: "Anual", amountEuros: 342, per: "year" as const, quota: false },
+      { label: "Quota de sócio", amountEuros: 15, per: "year" as const, quota: true },
+    ];
+    expect(quotaOf({ prices })).toBe(15);
+    expect(quotaOf({ prices: prices.slice(0, 1) })).toBeNull();
+  });
+
+  it("seasons are calendar years by default", () => {
+    expect(seasonOf(new Date("2026-11-06T12:00:00Z"))).toEqual({ name: "2026", startsOn: "2026-01-01", endsOn: "2026-12-31" });
+  });
+
+  it("a season known only by name gets dates from it", () => {
+    const today = new Date("2026-11-06T12:00:00Z");
+    expect(seasonDates("2024", today)).toEqual({ startsOn: "2024-01-01", endsOn: "2024-12-31" });
+    expect(seasonDates("2024/2025", today)).toEqual({ startsOn: "2024-09-01", endsOn: "2025-08-31" });
+    expect(seasonDates("2024-25", today)).toEqual({ startsOn: "2024-09-01", endsOn: "2025-08-31" });
+    expect(seasonDates("Época A", today)).toEqual({ startsOn: "2026-01-01", endsOn: "2026-12-31" });
+  });
+
+  it("a new category's code is its name in capitals, unique in the club", () => {
+    expect(categoryCode("Veterano (+35)", [])).toBe("VETERANO_35");
+    expect(categoryCode("Formação", ["FORMACAO"])).toBe("FORMACAO_2");
+    expect(categoryCode("Formação", ["FORMACAO", "FORMACAO_2"])).toBe("FORMACAO_3");
+    expect(categoryCode("!!!", [])).toBe("CAT");
   });
 });
