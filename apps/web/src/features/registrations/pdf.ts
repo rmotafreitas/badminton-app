@@ -1,4 +1,4 @@
-import type { PersonalDetails, RegistrationCategory, RegistrationForm } from "@bb/contracts";
+import type { PersonalDetails, RegistrationForm } from "@bb/contracts";
 import { PDFDocument, type PDFFont, type PDFPage, rgb, StandardFonts } from "pdf-lib";
 
 /**
@@ -11,9 +11,12 @@ export interface RegistrationPdfInput {
   /** PNG or JPEG bytes of the club's logo; without one the club's name is printed instead. */
   logo?: { bytes: Uint8Array; type: "png" | "jpg" } | null;
   form: RegistrationForm;
+  /** The season's name, e.g. "2025/2026". */
+  season: string;
   /** The declaration with {fee}/{season}/{club} already filled in. */
   declaration: string;
-  categories: readonly RegistrationCategory[];
+  /** The club's category boxes, in order, and whether each is ticked. */
+  boxes: readonly { label: string; checked: boolean }[];
   person: PersonalDetails;
   nib: string | null;
   /** Only for minors; null leaves the legal guardian's section blank. */
@@ -195,7 +198,7 @@ function personRows(sheet: Sheet, top: number, p: PersonalDetails | null, nib: s
 
 export async function buildRegistrationPdf(input: RegistrationPdfInput): Promise<Uint8Array> {
   const doc = await PDFDocument.create();
-  doc.setTitle(`Ficha de Inscrição ${input.form.season} — ${input.person.fullName ?? ""}`.trim());
+  doc.setTitle(`Ficha de Inscrição ${input.season} — ${input.person.fullName ?? ""}`.trim());
   doc.setCreator("Badminton Buddy");
   doc.setLanguage("pt-PT");
   const page = doc.addPage(A4);
@@ -217,20 +220,22 @@ export async function buildRegistrationPdf(input: RegistrationPdfInput): Promise
     s.centered(98, input.clubName.toUpperCase(), { size: 13, font: fonts.bold, from: LEFT, to: 290 });
   }
   s.centered(80, "FICHA DE INSCRIÇÃO", { size: 15, font: fonts.bold, from: 300, to: RIGHT });
-  s.centered(108, `ÉPOCA DESPORTIVA ${input.form.season}`, { size: 15, font: fonts.bold, from: 300, to: RIGHT });
+  s.centered(108, `ÉPOCA DESPORTIVA ${input.season}`, { size: 15, font: fonts.bold, from: 300, to: RIGHT });
 
   // ── 1. Athlete ──
   s.text(LEFT, 178, "1 – Identificação do atleta", { size: 9.5, font: fonts.bold });
-  const boxes: [RegistrationCategory, string, number][] = [
-    ["ATLETA", "ATLETA", LEFT],
-    ["FORMACAO", "FORMAÇÃO", 168],
-    ["PRATICANTE", "PRATICANTE", 308],
-    ["SOCIO", "SÓCIO", 492],
-  ];
-  for (const [key, label, x] of boxes) {
-    s.text(x, 190, label, { size: 7.6 });
-    s.checkbox(x + s.width(label, 7.6) + 3, 190, input.categories.includes(key));
-  }
+  // The club's boxes across the line: the first at the left margin, the last ending at the right one.
+  const labels = input.boxes.map((b) => b.label.toLocaleUpperCase("pt-PT"));
+  let size = 7.6;
+  const widths = () => labels.map((l) => s.width(l, size) + 3 + 7);
+  while (size > 5.5 && widths().reduce((a, b) => a + b, 0) > RIGHT - LEFT - 8 * (labels.length - 1)) size -= 0.2;
+  const gap = labels.length > 1 ? (RIGHT - LEFT - widths().reduce((a, b) => a + b, 0)) / (labels.length - 1) : 0;
+  let x = LEFT;
+  labels.forEach((label, i) => {
+    s.text(x, 190, label, { size });
+    s.checkbox(x + s.width(label, size) + 3, 190, input.boxes[i]?.checked ?? false);
+    x += (widths()[i] ?? 0) + gap;
+  });
   let top = personRows(s, 204, input.person, input.nib);
 
   // ── Legal guardian ──
@@ -241,7 +246,7 @@ export async function buildRegistrationPdf(input: RegistrationPdfInput): Promise
 
   // ── 2. Declaration ──
   top += 12;
-  s.text(LEFT, top, `2 – Declaração / Autorização Época desportiva ${input.form.season}`, { size: 9.5, font: fonts.bold });
+  s.text(LEFT, top, `2 – Declaração / Autorização Época desportiva ${input.season}`, { size: 9.5, font: fonts.bold });
   top = s.paragraph(top + 20, input.declaration, 9.4, 12.2);
 
   // ── Signatures ──

@@ -4,6 +4,7 @@ import {
   PrismaMemberDetailsRepository,
   PrismaRegistrationFormRepository,
   PrismaRegistrationRepository,
+  PrismaSeasonRepository,
   PrismaUserRepository,
 } from "@bb/infrastructure";
 import type { PrismaClient } from "@prisma/client";
@@ -36,8 +37,14 @@ describe("registration repositories", () => {
     const user = await db.user.create({ data: { email: "r@test.pt", clubId: club.id } });
     const forms = new PrismaRegistrationFormRepository(db);
     expect(await forms.find(club.id)).toBeNull();
-    await forms.save(club.id, { season: "2025", feeEuros: 17.5, declaration: "Declaro {fee}", footer: "NIF: 1" });
-    expect(await forms.find(club.id)).toEqual({ season: "2025", feeEuros: 17.5, declaration: "Declaro {fee}", footer: "NIF: 1" });
+    // A form saved before seasons existed still says which season and fee it printed.
+    await db.club.update({ where: { id: club.id }, data: { registrationForm: { season: "2025", feeEuros: 17.5, declaration: "Declaro {fee}", footer: "NIF: 1" } } });
+    expect(await forms.find(club.id)).toEqual({ declaration: "Declaro {fee}", footer: "NIF: 1", legacySeason: "2025", legacyFeeEuros: 17.5 });
+    await forms.save(club.id, { declaration: "Declaro {fee}", footer: "NIF: 2" });
+    expect(await forms.find(club.id)).toEqual({ declaration: "Declaro {fee}", footer: "NIF: 2", legacySeason: null, legacyFeeEuros: null });
+    expect(await forms.categories(club.id)).toEqual([]);
+    await forms.saveCategories(club.id, [{ code: "SOCIO", label: "Sócio" }, { code: "VETERANO", label: "Veterano" }]);
+    expect(await forms.categories(club.id)).toEqual([{ code: "SOCIO", label: "Sócio" }, { code: "VETERANO", label: "Veterano" }]);
 
     const registrations = new PrismaRegistrationRepository(db);
     const r = await registrations.create({ userId: user.id, clubId: club.id, season: "2025", categories: ["SOCIO"] });
@@ -47,11 +54,31 @@ describe("registration repositories", () => {
     expect((await registrations.find(user.id, club.id, "2025"))?.id).toBe(r.id);
     expect(await registrations.listByClub(club.id, "2025")).toHaveLength(1);
     expect(await registrations.listByClub(club.id, "2024")).toHaveLength(0);
+    expect(await registrations.usage(club.id)).toEqual({ seasons: { "2025": 1 }, categories: { ATLETA: 1, SOCIO: 1 } });
+    expect(await registrations.latestSeason(club.id)).toBe("2025");
+    expect(await registrations.renameSeason(club.id, "2025", "2025/2026")).toBe(1);
+    expect((await registrations.findById(r.id))?.season).toBe("2025/2026");
+
+    // Seasons: one name per club, one current.
+    const seasons = new PrismaSeasonRepository(db);
+    const prices = [{ label: "Quota de sócio", amountEuros: 15, per: "year" as const, quota: true }];
+    const a = await seasons.create(club.id, { name: "2025/2026", startsOn: "2025-09-01", endsOn: "2026-08-31", prices, current: true });
+    const b = await seasons.create(club.id, { name: "2026/2027", startsOn: "2026-09-01", endsOn: "2027-08-31", prices, current: false });
+    await expect(seasons.create(club.id, { name: "2026/2027", startsOn: "2026-09-01", endsOn: "2027-08-31", prices, current: false })).rejects.toMatchObject({ code: "season_exists" });
+    await expect(seasons.update(b.id, { name: "2025/2026", startsOn: "2026-09-01", endsOn: "2027-08-31", prices })).rejects.toMatchObject({ code: "season_exists" });
+    expect((await seasons.listByClub(club.id)).map((s) => s.name)).toEqual(["2026/2027", "2025/2026"]);
+    await seasons.setCurrent(club.id, b.id);
+    expect((await seasons.listByClub(club.id)).map((s) => s.current)).toEqual([true, false]);
+    const updated2 = await seasons.update(a.id, { name: "2025-26", startsOn: "2025-09-01", endsOn: "2026-08-31", prices: [{ label: "Anual", amountEuros: 342.5, per: "year", quota: false }] });
+    expect(updated2).toMatchObject({ name: "2025-26", prices: [{ label: "Anual", amountEuros: 342.5, per: "year", quota: false }], current: false });
 
     // Deleting the account takes its details and registrations with it.
     await new PrismaMemberDetailsRepository(db).save(user.id, { person: EMPTY_PERSON, nib: null, guardian: null });
     await new PrismaUserRepository(db).delete(user.id);
     expect(await db.registration.count({ where: { userId: user.id } })).toBe(0);
     expect(await db.memberDetails.count({ where: { userId: user.id } })).toBe(0);
+    // And a deleted club takes its seasons.
+    await db.club.delete({ where: { id: club.id } });
+    expect(await db.season.count({ where: { clubId: club.id } })).toBe(0);
   });
 });

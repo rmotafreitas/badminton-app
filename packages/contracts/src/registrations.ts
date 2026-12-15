@@ -3,8 +3,56 @@ import { IdSchema, ImageUrlSchema, IsoDateTime } from "./common";
 
 /** Season registration ("Ficha de Inscrição"): private details, the club's form text, and the registration itself. */
 
-export const RegistrationCategorySchema = z.enum(["ATLETA", "FORMACAO", "PRATICANTE", "SOCIO"]);
+/** A category code (what registrations store). Each club has its own list. */
+export const CategoryCodeSchema = z.string().regex(/^[A-Z0-9_]{1,32}$/, "Invalid category.");
+
+/** A box at the top of the form: the club's own list, in order. */
+export const RegistrationCategorySchema = z.object({ code: CategoryCodeSchema, label: z.string() });
 export type RegistrationCategory = z.infer<typeof RegistrationCategorySchema>;
+
+const Day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Use YYYY-MM-DD.");
+
+/** One line of a season's price list. `quota`: the membership quota, what `{fee}` prints on the form. */
+export const SeasonPriceSchema = z.object({
+  label: z.string().min(1).max(60),
+  amountEuros: z.number().min(0).max(10_000),
+  per: z.enum(["once", "month", "year"]),
+  quota: z.boolean(),
+});
+export type SeasonPrice = z.infer<typeof SeasonPriceSchema>;
+
+/** A club's season ("época"): dates, price list, and whether members register for it now. */
+export const SeasonSchema = z.object({
+  id: IdSchema,
+  name: z.string(),
+  startsOn: Day,
+  endsOn: Day,
+  prices: z.array(SeasonPriceSchema),
+  current: z.boolean(),
+});
+export type Season = z.infer<typeof SeasonSchema>;
+
+export const SeasonBodySchema = z.object({
+  name: z.string().min(1).max(20),
+  startsOn: Day,
+  endsOn: Day,
+  prices: z.array(SeasonPriceSchema).max(12),
+});
+export type SeasonBody = z.infer<typeof SeasonBodySchema>;
+
+/** Seasons and categories of a club, with how many registrations use each (in use = can't be deleted). */
+export const RegistrationSetupSchema = z.object({
+  seasons: z.array(SeasonSchema.extend({ registrations: z.number().int().nonnegative() })),
+  categories: z.array(RegistrationCategorySchema.extend({ registrations: z.number().int().nonnegative() })),
+});
+export type RegistrationSetup = z.infer<typeof RegistrationSetupSchema>;
+
+/** The whole list, in order. An entry with a known `code` is that category (renamed or not); without one it's new. */
+export const SaveCategoriesBodySchema = z.object({
+  categories: z.array(z.object({ code: CategoryCodeSchema.nullable().optional(), label: z.string().min(1).max(24) })).min(1).max(6),
+});
+export const SeasonParamsSchema = z.object({ id: IdSchema, seasonId: IdSchema });
+export const ClubRegistrationsQuerySchema = z.object({ season: z.string().min(1).max(20).optional() });
 
 const optionalText = (max: number) => z.string().max(max).nullable();
 
@@ -30,8 +78,6 @@ export const PersonalDetailsSchema = z.object({
 export type PersonalDetails = z.infer<typeof PersonalDetailsSchema>;
 
 export const RegistrationFormSchema = z.object({
-  season: z.string().min(1).max(20),
-  feeEuros: z.number().min(0).max(10_000),
   /** `{fee}`, `{season}` and `{club}` are filled in when printed. */
   declaration: z.string().max(4000),
   /** Centered lines at the bottom of the form. */
@@ -44,7 +90,8 @@ export const RegistrationSchema = z.object({
   userId: IdSchema,
   clubId: IdSchema,
   season: z.string(),
-  categories: z.array(RegistrationCategorySchema),
+  /** Category codes. */
+  categories: z.array(CategoryCodeSchema),
   status: z.enum(["pending", "received", "approved"]),
   signedReceived: z.boolean(),
   hasSignedFile: z.boolean(),
@@ -61,6 +108,9 @@ export const RegistrationSheetSchema = z.object({
   member: z.object({ id: IdSchema, name: z.string().nullable(), photoUrl: ImageUrlSchema }),
   club: z.object({ id: IdSchema, name: z.string(), pictureUrl: ImageUrlSchema }),
   form: RegistrationFormSchema,
+  /** The season members register for now. */
+  season: SeasonSchema,
+  categories: z.array(RegistrationCategorySchema),
   /** Stored details; gaps are filled from the profile (name, sex, birthday, phone, email). */
   person: PersonalDetailsSchema,
   nib: z.string().nullable(),
@@ -79,10 +129,11 @@ export const SaveDetailsBodySchema = z.object({
 });
 export type SaveDetailsBody = z.infer<typeof SaveDetailsBodySchema>;
 
-export const PrepareRegistrationBodySchema = z.object({ categories: z.array(RegistrationCategorySchema).max(4) });
+export const PrepareRegistrationBodySchema = z.object({ categories: z.array(CategoryCodeSchema).max(6) });
 
 export const ClubRegistrationListSchema = z.object({
   season: z.string(),
+  categories: z.array(RegistrationCategorySchema),
   storageConfigured: z.boolean(),
   rows: z.array(
     z.object({

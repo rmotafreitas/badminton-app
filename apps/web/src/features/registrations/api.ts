@@ -1,4 +1,14 @@
-import type { ClubRegistrationList, Registration, RegistrationCategory, RegistrationForm, RegistrationSheet, SaveDetailsBody } from "@bb/contracts";
+import type {
+  ClubRegistrationList,
+  Registration,
+  RegistrationCategory,
+  RegistrationForm,
+  RegistrationSetup,
+  RegistrationSheet,
+  SaveDetailsBody,
+  Season,
+  SeasonBody,
+} from "@bb/contracts";
 import { type QueryClient, queryOptions } from "@tanstack/react-query";
 import { type Api, ApiError, NetworkError, unwrap } from "@/app/api";
 
@@ -10,8 +20,10 @@ export const registrationKeys = {
   all: ["registrations"] as const,
   me: () => ["registrations", "me"] as const,
   member: (userId: string) => ["registrations", "member", userId] as const,
-  club: (clubId: string) => ["registrations", "club", clubId] as const,
+  /** `season` undefined: the current one. */
+  club: (clubId: string, season?: string) => ["registrations", "club", clubId, season ?? null] as const,
   form: (clubId: string) => ["registrations", "form", clubId] as const,
+  setup: (clubId: string) => ["registrations", "setup", clubId] as const,
 };
 
 export const myRegistrationQuery = (api: Api) =>
@@ -23,11 +35,29 @@ export const memberRegistrationQuery = (api: Api, userId: string) =>
     queryFn: async () => unwrap(await api.registrations.members({ userId }).get()) as RegistrationSheet,
   });
 
-export const clubRegistrationsQuery = (api: Api, clubId: string) =>
+export const clubRegistrationsQuery = (api: Api, clubId: string, season?: string) =>
   queryOptions({
-    queryKey: registrationKeys.club(clubId),
-    queryFn: async () => unwrap(await api.registrations.clubs({ id: clubId }).get()) as ClubRegistrationList,
+    queryKey: registrationKeys.club(clubId, season),
+    queryFn: async () => unwrap(await api.registrations.clubs({ id: clubId }).get({ query: season ? { season } : {} })) as ClubRegistrationList,
   });
+
+/** The club's seasons and categories, with how many registrations use each. */
+export const registrationSetupQuery = (api: Api, clubId: string) =>
+  queryOptions({
+    queryKey: registrationKeys.setup(clubId),
+    queryFn: async () => unwrap(await api.registrations.clubs({ id: clubId }).setup.get()) as RegistrationSetup,
+  });
+
+export const createSeason = async (api: Api, clubId: string, body: SeasonBody) =>
+  unwrap(await api.registrations.clubs({ id: clubId }).seasons.post(body)) as Season;
+export const updateSeason = async (api: Api, clubId: string, seasonId: string, body: SeasonBody) =>
+  unwrap(await api.registrations.clubs({ id: clubId }).seasons({ seasonId }).put(body)) as Season;
+export const makeSeasonCurrent = async (api: Api, clubId: string, seasonId: string) =>
+  unwrap(await api.registrations.clubs({ id: clubId }).seasons({ seasonId }).current.post());
+export const deleteSeason = async (api: Api, clubId: string, seasonId: string) =>
+  unwrap(await api.registrations.clubs({ id: clubId }).seasons({ seasonId }).delete());
+export const saveCategories = async (api: Api, clubId: string, categories: { code?: string | null; label: string }[]) =>
+  unwrap(await api.registrations.clubs({ id: clubId }).categories.put({ categories })) as RegistrationCategory[];
 
 export const registrationFormQuery = (api: Api, clubId: string) =>
   queryOptions({
@@ -41,7 +71,7 @@ export const saveDetails = async (api: Api, userId: string | undefined, body: Sa
 
 export const eraseMyDetails = async (api: Api) => unwrap(await api.registrations.me.details.delete());
 
-export const prepareRegistration = async (api: Api, userId: string | undefined, categories: RegistrationCategory[]) =>
+export const prepareRegistration = async (api: Api, userId: string | undefined, categories: string[]) =>
   (userId
     ? unwrap(await api.registrations.members({ userId }).prepare.post({ categories }))
     : unwrap(await api.registrations.me.prepare.post({ categories }))) as Registration;

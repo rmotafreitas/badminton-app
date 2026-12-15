@@ -1,7 +1,7 @@
-import { type ClubRegistrationList, DATA_EXPORT_MAX_ROWS, type Registration, type RegistrationCategory, type RegistrationForm } from "@bb/contracts";
+import { type ClubRegistrationList, DATA_EXPORT_MAX_ROWS, type Registration, type RegistrationForm } from "@bb/contracts";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { ArrowSquareOutIcon, CaretRightIcon, DownloadSimpleIcon, FileArrowUpIcon, SlidersHorizontalIcon, TrashIcon } from "@phosphor-icons/react";
-import { useEffect, useRef, useState } from "react";
+import { ArrowSquareOutIcon, CalendarDotsIcon, CaretRightIcon, DownloadSimpleIcon, FileArrowUpIcon, SlidersHorizontalIcon, TrashIcon } from "@phosphor-icons/react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { useAppContext } from "@/app/context";
 import { ExportButton } from "@/shared/components/export-button";
@@ -28,12 +28,14 @@ import { Button } from "@/shared/ui/button";
 import { Card, CardContent } from "@/shared/ui/card";
 import { Field, FieldDescription, FieldLabel } from "@/shared/ui/field";
 import { Input } from "@/shared/ui/input";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/shared/ui/select";
 import { Skeleton } from "@/shared/ui/skeleton";
 import { Spinner } from "@/shared/ui/spinner";
 import { Switch } from "@/shared/ui/switch";
 import { Textarea } from "@/shared/ui/textarea";
 import {
   clubRegistrationsQuery,
+  registrationSetupQuery,
   deleteRegistration,
   invalidateRegistrations,
   memberRegistrationQuery,
@@ -45,7 +47,9 @@ import {
   updateRegistrationForm,
   uploadSignedFile,
 } from "./api";
+import { useCategoryNames } from "./categories";
 import { DetailsSheet } from "./details-sheet";
+import { SetupSheet } from "./setup-sheet";
 import { CategoryChips, missingCount, useDownloadForm } from "./registration-page";
 
 type Row = ClubRegistrationList["rows"][number];
@@ -70,15 +74,34 @@ function StatusBadge({ registration }: { registration: Registration | null }) {
   );
 }
 
-/** One member's registration from the club's side: their form, the signed paper, approval, notes. */
-function MemberSheet({ row, clubId, storageConfigured, onClose }: { row: Row; clubId: string; storageConfigured: boolean; onClose: () => void }) {
+/**
+ * One member's registration from the club's side: their form, the signed paper, approval, notes. In a past season
+ * (`current` false) only that season's registration is shown: printing is for the current one.
+ */
+function MemberSheet({
+  row,
+  clubId,
+  list,
+  season,
+  current,
+  onClose,
+}: {
+  row: Row;
+  clubId: string;
+  list: ClubRegistrationList;
+  /** The season asked for (undefined: the current one), as in the list's query key. */
+  season: string | undefined;
+  current: boolean;
+  onClose: () => void;
+}) {
+  const storageConfigured = list.storageConfigured;
   const dict = useDictionary().ui;
   const say = useErrorMessage();
   const t = dict.registration;
   const { api, queryClient } = useAppContext();
   const sheet = useQuery(memberRegistrationQuery(api, row.member.id));
-  const registration = sheet.data?.registration ?? row.registration;
-  const [categories, setCategories] = useState<RegistrationCategory[]>([...(registration?.categories ?? [])]);
+  const registration = current ? (sheet.data?.registration ?? row.registration) : row.registration;
+  const [categories, setCategories] = useState<string[]>([...(registration?.categories ?? [])]);
   const [notes, setNotes] = useState(registration?.notes ?? "");
   const [editing, setEditing] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -87,9 +110,9 @@ function MemberSheet({ row, clubId, storageConfigured, onClose }: { row: Row; cl
 
   /** Writes the server's answer into the member's sheet and the club list at once. */
   const remember = (updated: Registration | null) => {
-    if (sheet.data) queryClient.setQueryData(registrationKeys.member(row.member.id), { ...sheet.data, registration: updated });
-    queryClient.setQueryData<ClubRegistrationList>(registrationKeys.club(clubId), (list) =>
-      list && { ...list, rows: list.rows.map((r) => (r.member.id === row.member.id ? { ...r, registration: updated } : r)) },
+    if (current && sheet.data) queryClient.setQueryData(registrationKeys.member(row.member.id), { ...sheet.data, registration: updated });
+    queryClient.setQueryData<ClubRegistrationList>(registrationKeys.club(clubId, season), (old) =>
+      old && { ...old, rows: old.rows.map((r) => (r.member.id === row.member.id ? { ...r, registration: updated } : r)) },
     );
     invalidateRegistrations(queryClient);
   };
@@ -134,25 +157,24 @@ function MemberSheet({ row, clubId, storageConfigured, onClose }: { row: Row; cl
 
   const name = row.member.name || row.member.email || dict.common.unknownPlayer;
   const approved = registration?.status === "approved";
+  const ticked = approved || !current ? [...(registration?.categories ?? [])] : categories;
   return (
     <>
       <ResponsiveSheet open onOpenChange={(o) => !o && onClose()} title={name} description={registration ? `${t.season} ${registration.season}` : undefined}>
         <div className="space-y-6">
           <section className="space-y-3">
             <h3 className="text-sm font-semibold">{t.categoriesFor}</h3>
-            <CategoryChips value={approved ? [...(registration?.categories ?? [])] : categories} onChange={setCategories} disabled={approved} />
-            <div className="flex flex-wrap gap-2">
-              <Button
-                className="h-11"
-                disabled={!sheet.data || download.isPending || (!approved && categories.length === 0)}
-                onClick={() => download.mutate(approved ? [...(registration?.categories ?? [])] : categories)}
-              >
-                {download.isPending ? <Spinner /> : <DownloadSimpleIcon />} {registration ? t.downloadFor : t.start}
-              </Button>
-              <Button variant="outline" className="h-11" disabled={!sheet.data} onClick={() => setEditing(true)}>
-                {t.editDetails}
-              </Button>
-            </div>
+            <CategoryChips categories={list.categories} value={ticked} onChange={setCategories} disabled={approved || !current} />
+            {current && (
+              <div className="flex flex-wrap gap-2">
+                <Button className="h-11" disabled={!sheet.data || download.isPending || ticked.length === 0} onClick={() => download.mutate(ticked)}>
+                  {download.isPending ? <Spinner /> : <DownloadSimpleIcon />} {registration ? t.downloadFor : t.start}
+                </Button>
+                <Button variant="outline" className="h-11" disabled={!sheet.data} onClick={() => setEditing(true)}>
+                  {t.editDetails}
+                </Button>
+              </div>
+            )}
             {sheet.data && missingCount(sheet.data) > 0 && <p className="text-sm text-muted-foreground">{fmt(t.missing, { count: missingCount(sheet.data) })}</p>}
           </section>
 
@@ -253,7 +275,7 @@ function MemberSheet({ row, clubId, storageConfigured, onClose }: { row: Row; cl
   );
 }
 
-/** The club's form text: season, fee, declaration, footer. */
+/** The club's form text: declaration and footer (seasons and fees are in "Seasons and categories"). */
 function FormSettingsSheet({ clubId, onClose }: { clubId: string; onClose: () => void }) {
   const dict = useDictionary().ui;
   const say = useErrorMessage();
@@ -291,22 +313,6 @@ function FormSettingsSheet({ clubId, onClose }: { clubId: string; onClose: () =>
             save.mutate();
           }}
         >
-          <div className="grid gap-4 sm:grid-cols-2">
-            <Field>
-              <FieldLabel htmlFor="form-season">{t.season}</FieldLabel>
-              <Input id="form-season" value={value.season} maxLength={20} required onChange={(e) => setForm({ ...value, season: e.target.value })} className="h-11" />
-            </Field>
-            <Field>
-              <FieldLabel htmlFor="form-fee">{t.fee}</FieldLabel>
-              <Input
-                id="form-fee"
-                inputMode="decimal"
-                value={String(value.feeEuros)}
-                onChange={(e) => setForm({ ...value, feeEuros: Number(e.target.value.replace(",", ".")) || 0 })}
-                className="h-11"
-              />
-            </Field>
-          </div>
           <Field>
             <FieldLabel htmlFor="form-declaration">{t.declaration}</FieldLabel>
             <Textarea id="form-declaration" rows={8} value={value.declaration} maxLength={4000} onChange={(e) => setForm({ ...value, declaration: e.target.value })} />
@@ -327,16 +333,22 @@ function FormSettingsSheet({ clubId, onClose }: { clubId: string; onClose: () =>
 
 /** The club admin's season overview: who has handed in the signed form, and who's approved. */
 /** `member`: open that member's sheet once the list is here (links from the Data screens). */
-export function ClubRegistrationsPage({ clubId, member }: { clubId: string; member?: string }) {
+export function ClubRegistrationsPage({ clubId, member, clubPicker }: { clubId: string; member?: string; clubPicker?: ReactNode }) {
   const dict = useDictionary().ui;
   const t = dict.registration;
   const lang = useLanguage().lang.startsWith("pt") ? ("pt" as const) : ("en" as const);
   const { api } = useAppContext();
-  const list = useQuery(clubRegistrationsQuery(api, clubId));
+  const [season, setSeason] = useState<string | undefined>(undefined);
+  const list = useQuery(clubRegistrationsQuery(api, clubId, season));
+  const setup = useQuery(registrationSetupQuery(api, clubId));
+  const currentName = setup.data?.seasons.find((s) => s.current)?.name;
+  const isCurrent = !season || season === currentName;
+  const names = useCategoryNames(list.data?.categories ?? []);
   const [filter, setFilter] = useState<Filter>("all");
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState<Row | null>(null);
   const [settings, setSettings] = useState(false);
+  const [seasons, setSeasons] = useState(false);
   const linked = useRef(false);
 
   useEffect(() => {
@@ -368,7 +380,7 @@ export function ClubRegistrationsPage({ clubId, member }: { clubId: string; memb
       m.email,
       list.data?.season ?? null,
       statusText[statusOf(r)],
-      r?.categories.map((c) => t.cat[c]).join(", ") || null,
+      (r && names(r.categories).join(", ")) || null,
       r ? (r.signedReceived ? dict.data.yes : dict.data.no) : null,
       r?.approvedAt ? new Date(r.approvedAt) : null,
       r?.notes ?? null,
@@ -398,13 +410,31 @@ export function ClubRegistrationsPage({ clubId, member }: { clubId: string; memb
               lang={lang}
               disabled={!rows.length}
             />
+            <Button variant="outline" onClick={() => setSeasons(true)}>
+              <CalendarDotsIcon /> {t.setupTitle}
+            </Button>
             <Button variant="outline" onClick={() => setSettings(true)}>
               <SlidersHorizontalIcon /> {t.formSettings}
             </Button>
           </div>
         }
       />
+      {clubPicker}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+        {(setup.data?.seasons.length ?? 0) > 1 && (
+          <Select value={season ?? currentName ?? ""} onValueChange={(v) => setSeason(v === currentName ? undefined : v)}>
+            <SelectTrigger className="h-10 sm:w-48" aria-label={t.season}>
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {setup.data?.seasons.map((s) => (
+                <SelectItem key={s.id} value={s.name}>
+                  {s.current ? fmt(t.seasonCurrent, { name: s.name }) : s.name}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        )}
         <Input value={query} onChange={(e) => setQuery(e.target.value)} placeholder={dict.members.search} type="search" className="h-10 sm:max-w-xs" />
         <div className="-mx-1 flex gap-1 overflow-x-auto px-1 pb-1">
           {filters.map(([f, label]) => (
@@ -424,7 +454,7 @@ export function ClubRegistrationsPage({ clubId, member }: { clubId: string; memb
                   <div className="min-w-0 flex-1">
                     <div className="truncate font-medium">{row.member.name || row.member.email || dict.common.unknownPlayer}</div>
                     <div className="truncate text-xs text-muted-foreground">
-                      {row.registration?.categories.map((c) => t.cat[c]).join(" · ") || row.member.email}
+                      {(row.registration && names(row.registration.categories).join(" · ")) || row.member.email}
                     </div>
                   </div>
                   <StatusBadge registration={row.registration} />
@@ -434,9 +464,17 @@ export function ClubRegistrationsPage({ clubId, member }: { clubId: string; memb
         </CardContent>
       </Card>
       {open && list.data && (
-        <MemberSheet key={open.member.id} row={open} clubId={clubId} storageConfigured={list.data.storageConfigured} onClose={() => setOpen(null)} />
+        <MemberSheet key={open.member.id} row={open} clubId={clubId} list={list.data} season={season} current={isCurrent} onClose={() => setOpen(null)} />
       )}
       {settings && <FormSettingsSheet clubId={clubId} onClose={() => setSettings(false)} />}
+      {seasons && (
+        <SetupSheet
+          clubId={clubId}
+          onClose={() => setSeasons(false)}
+          onRenamed={(from, to) => season === from && setSeason(to)}
+          onDeleted={(name) => season === name && setSeason(undefined)}
+        />
+      )}
     </Page>
   );
 }

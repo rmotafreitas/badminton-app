@@ -12,9 +12,9 @@ import {
   NotFound,
   type PersonalDetails,
   type Registration,
-  REGISTRATION_CATEGORIES,
   type RegistrationCategory,
   type RegistrationForm,
+  type Season,
   SIGNED_FILE_MAX_BYTES,
   SIGNED_FILE_TYPES,
   type User,
@@ -23,7 +23,8 @@ import type { ClubRepository } from "@/clubs";
 import type { UserRepository } from "@/identity";
 import type { ProfileRepository } from "@/profiles";
 import type { Clock, ObjectStorage } from "@/shared";
-import type { MemberDetailsRepository, RegistrationFormRepository, RegistrationRepository } from "./ports";
+import type { MemberDetailsRepository, RegistrationFormRepository, RegistrationRepository, SeasonRepository } from "./ports";
+import { clubCategories, currentSeason } from "./seasons";
 
 interface Deps {
   readonly users: UserRepository;
@@ -31,6 +32,7 @@ interface Deps {
   readonly profiles: Pick<ProfileRepository, "findPlayer">;
   readonly details: MemberDetailsRepository;
   readonly forms: RegistrationFormRepository;
+  readonly seasons: SeasonRepository;
   readonly registrations: RegistrationRepository;
   readonly storage: ObjectStorage;
   readonly clock: Clock;
@@ -80,19 +82,15 @@ export function cleanPerson(input: Partial<PersonalDetails>): PersonalDetails {
   };
 }
 
-const cleanCategories = (categories: readonly string[]): RegistrationCategory[] => {
-  const valid = [...new Set(categories)].filter((c): c is RegistrationCategory => (REGISTRATION_CATEGORIES as readonly string[]).includes(c));
-  if (valid.length !== new Set(categories).size) throw bad("Unknown category.");
-  return valid;
+/** Ticked codes among the club's categories, in the club's order. */
+const cleanCategories = (picked: readonly string[], categories: readonly RegistrationCategory[]): string[] => {
+  const codes = categories.map((c) => c.code);
+  if (picked.some((c) => !codes.includes(c))) throw bad("Unknown category.");
+  return codes.filter((c) => picked.includes(c));
 };
 
 export function cleanForm(input: RegistrationForm): RegistrationForm {
-  const season = text(input.season, 20, "Season");
-  if (!season) throw bad("Season: required.");
-  if (!Number.isFinite(input.feeEuros) || input.feeEuros < 0 || input.feeEuros > 10_000) throw bad("Fee: 0 to 10 000 €.");
   return {
-    season,
-    feeEuros: Math.round(input.feeEuros * 100) / 100,
     declaration: text(input.declaration, 4000, "Declaration") ?? "",
     footer: text(input.footer, 600, "Footer") ?? "",
   };
@@ -113,7 +111,10 @@ async function clubOf(deps: Deps, user: User): Promise<Club> {
   return club;
 }
 
-const formOf = async (deps: Deps, clubId: string) => (await deps.forms.find(clubId)) ?? DEFAULT_REGISTRATION_FORM;
+const formOf = async (deps: Deps, clubId: string): Promise<RegistrationForm> => {
+  const stored = await deps.forms.find(clubId);
+  return stored ? { declaration: stored.declaration, footer: stored.footer } : DEFAULT_REGISTRATION_FORM;
+};
 
 async function registrationFor(deps: Deps, actor: Actor, id: string, mode: "view" | "manage"): Promise<Registration> {
   const registration = isObjectId(id) ? await deps.registrations.findById(id) : null;
@@ -127,6 +128,9 @@ export interface RegistrationSheet {
   readonly user: User;
   readonly club: Club;
   readonly form: RegistrationForm;
+  /** The season members register for now. */
+  readonly season: Season;
+  readonly categories: RegistrationCategory[];
   /** Stored details, with the gaps filled from the profile and account (name, sex, birthday, phone, email). */
   readonly person: PersonalDetails;
   readonly nib: string | null;
@@ -144,7 +148,13 @@ export class GetRegistrationSheet {
   async execute({ actor, userId }: { actor: Actor; userId?: string }): Promise<RegistrationSheet> {
     const user = await memberOf(this.deps, actor, userId ?? actor.userId);
     const club = await clubOf(this.deps, user);
-    const [form, stored, profile] = await Promise.all([formOf(this.deps, club.id), this.deps.details.find(user.id), this.deps.profiles.findPlayer(user.id)]);
+    const [form, season, categories, stored, profile] = await Promise.all([
+      formOf(this.deps, club.id),
+      currentSeason(this.deps, club.id),
+      clubCategories(this.deps, club.id),
+      this.deps.details.find(user.id),
+      this.deps.profiles.findPlayer(user.id),
+    ]);
     const own = stored?.person ?? EMPTY_PERSON;
     const profileSex = profile?.sex === "M" || profile?.sex === "F" ? profile.sex : null;
     const person: PersonalDetails = {
@@ -159,11 +169,13 @@ export class GetRegistrationSheet {
       user,
       club,
       form,
+      season,
+      categories,
       person,
       nib: stored?.nib ?? null,
       guardian: stored?.guardian ?? null,
       hasStoredDetails: !!stored,
-      registration: await this.deps.registrations.find(user.id, club.id, form.season),
+      registration: await this.deps.registrations.find(user.id, club.id, season.name),
       canManage: canManageRegistrations(actor, club.id),
       storageConfigured: this.deps.storage.configured,
     };
@@ -212,11 +224,11 @@ export class PrepareRegistration {
     const user = await memberOf(this.deps, actor, userId ?? actor.userId);
     if (user.id !== actor.userId && !canManageRegistrations(actor, user.clubId ?? "")) throw new Forbidden();
     const club = await clubOf(this.deps, user);
-    const form = await formOf(this.deps, club.id);
-    const clean = cleanCategories(categories);
-    if (clean.length === 0) throw bad("Tick at least one box (athlete, training, practitioner or member).");
-    const existing = await this.deps.registrations.find(user.id, club.id, form.season);
-    if (!existing) return this.deps.registrations.create({ userId: user.id, clubId: club.id, season: form.season, categories: clean });
+    const [season, clubCats] = await Promise.all([currentSeason(this.deps, club.id), clubCategories(this.deps, club.id)]);
+    const clean = cleanCategories(categories, clubCats);
+    if (clean.length === 0) throw bad("Tick at least one box.");
+    const existing = await this.deps.registrations.find(user.id, club.id, season.name);
+    if (!existing) return this.deps.registrations.create({ userId: user.id, clubId: club.id, season: season.name, categories: clean });
     if (existing.approvedAt) {
       if (JSON.stringify([...existing.categories].sort()) === JSON.stringify([...clean].sort())) return existing;
       throw new Conflict("This season's registration is already approved.", "registration_approved");
@@ -230,20 +242,22 @@ export interface ClubRegistrationRow {
   readonly registration: Registration | null;
 }
 
-/** The club admin's season list: every member, with their registration if there is one. */
+/** The club admin's season list: every member, with their registration if there is one. Current season by default. */
 export class ListClubRegistrations {
   constructor(private readonly deps: Deps) {}
-  async execute({ actor, clubId }: { actor: Actor; clubId: string }) {
+  async execute({ actor, clubId, season: wanted }: { actor: Actor; clubId: string; season?: string }) {
     if (!isObjectId(clubId) || !canManageRegistrations(actor, clubId)) throw new NotFound("Club not found.", "club_not_found");
     const club = await this.deps.clubs.findWithMembers(clubId);
     if (!club) throw new NotFound("Club not found.", "club_not_found");
-    const form = await formOf(this.deps, clubId);
-    const registrations = new Map((await this.deps.registrations.listByClub(clubId, form.season)).map((r) => [r.userId, r]));
+    const current = await currentSeason(this.deps, clubId);
+    const season = wanted && wanted !== current.name ? (await this.deps.seasons.listByClub(clubId)).find((s) => s.name === wanted) : current;
+    if (!season) throw new NotFound("Season not found.", "season_not_found");
+    const registrations = new Map((await this.deps.registrations.listByClub(clubId, season.name)).map((r) => [r.userId, r]));
     const rows: ClubRegistrationRow[] = club.members.map((m) => ({
       member: { id: m.id, name: m.name, email: m.email, photoVersion: m.photoVersion },
       registration: registrations.get(m.id) ?? null,
     }));
-    return { season: form.season, storageConfigured: this.deps.storage.configured, rows };
+    return { season: season.name, categories: await clubCategories(this.deps, clubId), storageConfigured: this.deps.storage.configured, rows };
   }
 }
 
@@ -346,6 +360,8 @@ export class UpdateRegistrationForm {
   async execute({ actor, clubId, form }: { actor: Actor; clubId: string; form: RegistrationForm }): Promise<RegistrationForm> {
     if (!isObjectId(clubId) || !canManageRegistrations(actor, clubId)) throw new NotFound("Club not found.", "club_not_found");
     if (!(await this.deps.clubs.findById(clubId))) throw new NotFound("Club not found.", "club_not_found");
+    // An old form still holds the season and fee: they become the first season before the text is saved without them.
+    await currentSeason(this.deps, clubId);
     const clean = cleanForm(form);
     await this.deps.forms.save(clubId, clean);
     return clean;
