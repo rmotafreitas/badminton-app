@@ -1,5 +1,7 @@
 import type {
   ClubRepository,
+  BackupDocument,
+  BackupSource,
   GameChanges,
   GameRepository,
   ImageFieldsOf,
@@ -236,6 +238,11 @@ export function fakeSessions(store: FakeStore): SessionRepository {
     deleteForUser: async (userId, exceptId) => {
       let n = 0;
       for (const s of [...store.sessions.values()]) if (s.userId === userId && s.id !== exceptId && store.sessions.delete(s.id)) n++;
+      return n;
+    },
+    deleteAll: async (exceptId) => {
+      let n = 0;
+      for (const s of [...store.sessions.values()]) if (s.id !== exceptId && store.sessions.delete(s.id)) n++;
       return n;
     },
     findByTokenHash: async (hash) => [...store.sessions.values()].find((s) => s.tokenHash === hash) ?? null,
@@ -635,6 +642,38 @@ export function fakeOrphans(store: FakeStore): OrphanedObjectRepository {
   };
 }
 
+/** The store's maps as collections. Documents are plain JSON, ids wrapped like Extended JSON. */
+export function fakeBackups(store: FakeStore): BackupSource {
+  const sources = (): Record<string, Map<string, unknown>> => ({
+    User: store.users,
+    Profile: store.profiles,
+    Club: store.clubs,
+    Game: store.games,
+    TrainingSessionReview: store.reviews,
+    RallySession: store.rally,
+    AuthSession: store.sessions,
+    PasswordLink: store.passwordLinks,
+  });
+  return {
+    collections: async () => Object.entries(sources()).map(([name, rows]) => ({ name, count: rows.size })),
+    page: async (collection, after, maxBytes) => {
+      const rows = sources()[collection] ?? new Map();
+      const ids = [...rows.keys()].sort().filter((id) => !after || id > after);
+      const documents: BackupDocument[] = [];
+      let bytes = 0;
+      for (const id of ids) {
+        const doc = JSON.parse(JSON.stringify({ ...(rows.get(id) as object), id: undefined, _id: { $oid: id } }));
+        const size = JSON.stringify(doc).length;
+        // More are left (this one), so the page ends after the last one taken.
+        if (documents.length > 0 && bytes + size > maxBytes) return { documents, next: (documents.at(-1)!._id as { $oid: string }).$oid };
+        documents.push(doc);
+        bytes += size;
+      }
+      return { documents, next: null };
+    },
+  };
+}
+
 export const silentLogger = { info() {}, warn() {}, error() {} };
 
 /** A complete in-memory `Infrastructure`: real use cases, no database, no network. */
@@ -647,6 +686,7 @@ export function fakeInfrastructure(options: { storageConfigured?: boolean } = {}
     clock,
     logger: silentLogger,
     health: { database: async () => store.healthy },
+    backups: fakeBackups(store),
     limiter,
     secrets: fakeSecrets(),
     passwords: { verify: async (password, hash) => hash === `pw:${password}`, hash: async (password) => `pw:${password}` },

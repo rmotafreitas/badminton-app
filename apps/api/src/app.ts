@@ -10,6 +10,7 @@ import { mediaRoutes } from "./modules/media/routes";
 import { profileRoutes } from "./modules/profiles/routes";
 import { rallyRoutes } from "./modules/rally/routes";
 import { registrationRoutes } from "./modules/registrations/routes";
+import { systemRoutes } from "./modules/system/routes";
 import { trainingRoutes } from "./modules/training/routes";
 
 export type { ApiDeps } from "./modules/deps";
@@ -40,6 +41,7 @@ export function buildApp(deps: ApiDeps) {
     .use(mediaRoutes(auth, deps))
     .use(dataRoutes(auth, deps))
     .use(registrationRoutes(auth, deps))
+    .use(systemRoutes(auth, deps))
     .use(maintenanceRoutes(deps));
 }
 

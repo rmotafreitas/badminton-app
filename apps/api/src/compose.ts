@@ -9,6 +9,8 @@ export function composeApp(config: Config, overrides: InfrastructureOverrides = 
     appOrigin: config.appOrigin,
     registrationOpen: config.registrationOpen,
     signInProviders: config.signInProviders,
+    environment: config.environment,
+    release: config.release,
   });
   const app = buildApp({
     ...modules,

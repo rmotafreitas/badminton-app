@@ -31,6 +31,10 @@ import {
   type ClubRepository,
   type Clock,
   CheckReadiness,
+  EndAllSessions,
+  GetSystemOverview,
+  ReadBackupPage,
+  type BackupSource,
   ChangeOwnPassword,
   CompleteSignIn,
   CreatePasswordLink,
@@ -127,6 +131,7 @@ import {
   createMessenger,
   cryptoSecrets,
   googleVerifier,
+  MongoBackupSource,
   MongoRateLimiter,
   mongoHealth,
   PrismaChallengeRepository,
@@ -156,6 +161,7 @@ export interface Infrastructure {
   readonly clock: Clock;
   readonly logger: Logger;
   readonly health: HealthProbe;
+  readonly backups: BackupSource;
   readonly limiter: RateLimiter;
   readonly secrets: Secrets;
   readonly passwords: PasswordVerifier & PasswordHasher;
@@ -190,6 +196,9 @@ export interface AppSettings {
   readonly signInProviders?: readonly SignInProvider[];
   /** Where each image field is stored. Default: `IMAGE_FIELDS`; tests swap backends. */
   readonly imageFields?: ImageFieldTable;
+  /** Shown on the Sistema page. */
+  readonly environment?: string;
+  readonly release?: string | null;
 }
 
 export function createInfrastructure(config: Config, overrides: InfrastructureOverrides = {}): Infrastructure {
@@ -199,6 +208,7 @@ export function createInfrastructure(config: Config, overrides: InfrastructureOv
     clock: systemClock,
     logger,
     health: mongoHealth(db),
+    backups: new MongoBackupSource(db),
     limiter: new MongoRateLimiter(db),
     secrets: cryptoSecrets,
     passwords: bcryptPasswords,
@@ -449,6 +459,21 @@ export function createRegistrationsModule(infra: Infrastructure) {
   };
 }
 
+/** The Sistema page (system admins): health, backups, signing everyone out. */
+export function createSystemModule(infra: Infrastructure, settings: Pick<AppSettings, "environment" | "release">) {
+  return {
+    getSystemOverview: new GetSystemOverview({
+      backups: infra.backups,
+      health: infra.health,
+      clock: infra.clock,
+      environment: settings.environment ?? "development",
+      release: settings.release ?? null,
+    }),
+    readBackupPage: new ReadBackupPage({ backups: infra.backups, limiter: infra.limiter, logger: infra.logger }),
+    endAllSessions: new EndAllSessions({ sessions: infra.sessions, logger: infra.logger }),
+  };
+}
+
 /** Everything the API needs, as one object (`ApiDeps` in apps/api mirrors it). */
 export function createModules(infra: Infrastructure, settings: AppSettings) {
   const media = createMediaModule(infra, settings);
@@ -464,6 +489,7 @@ export function createModules(infra: Infrastructure, settings: AppSettings) {
     ...createTrainingModule(infra),
     ...createRallyModule(infra),
     ...createRegistrationsModule(infra),
+    ...createSystemModule(infra, settings),
   };
 }
 
