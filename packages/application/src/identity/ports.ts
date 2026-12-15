@@ -1,4 +1,4 @@
-import type { AuthProvider, Role, User } from "@bb/domain";
+import type { AuthProvider, PasswordLink, PasswordLinkPurpose, Role, User } from "@bb/domain";
 
 export interface CreateUserInput {
   readonly email?: string;
@@ -39,6 +39,8 @@ export interface UserRepository {
    */
   createInvited(input: InvitedUserInput): Promise<User>;
   updateAccount(userId: string, changes: AccountChanges): Promise<void>;
+  /** Stores a new password hash and when it was set. */
+  setPassword(userId: string, passwordHash: string, at: Date): Promise<void>;
   /** Deletes the account with its profile, sign-in methods, sessions and training reviews. */
   delete(userId: string): Promise<void>;
   /** Records that the account was used ("last seen"). */
@@ -58,6 +60,14 @@ export interface StoredSession {
   readonly id: string;
   readonly userId: string;
   readonly expiresAt: Date;
+  /** Last request made with it (written at most hourly); null before the first. */
+  readonly lastUsedAt?: Date | null;
+}
+
+/** A session as its owner sees it in "Signed-in devices". */
+export interface SessionDetails extends StoredSession {
+  readonly userAgent: string | null;
+  readonly createdAt: Date;
 }
 
 /** Opaque server-side sessions (ASMR ADR-0002): only the token's hash is stored, so a database leak grants nothing. */
@@ -65,7 +75,13 @@ export interface SessionRepository {
   create(input: { userId: string; tokenHash: string; expiresAt: Date; userAgent: string | null }): Promise<StoredSession>;
   findByTokenHash(tokenHash: string): Promise<StoredSession | null>;
   extend(id: string, expiresAt: Date): Promise<void>;
+  /** Records a request made with the session ("last used"). */
+  touch(id: string, at: Date): Promise<void>;
   delete(id: string): Promise<void>;
+  /** The person's sessions, newest first. */
+  listForUser(userId: string): Promise<SessionDetails[]>;
+  /** Ends every session of the person, except `exceptId`. Returns how many. */
+  deleteForUser(userId: string, exceptId?: string): Promise<number>;
   /** Housekeeping: removes sessions that expired before `now`. Returns how many. */
   deleteExpired(now: Date): Promise<number>;
 }
@@ -102,6 +118,22 @@ export interface Secrets {
 
 export interface PasswordVerifier {
   verify(password: string, hash: string): Promise<boolean>;
+}
+
+export interface PasswordHasher {
+  hash(password: string): Promise<string>;
+}
+
+/** One-time set-password links. Only the token's hash is stored. */
+export interface PasswordLinkRepository {
+  create(input: { userId: string; tokenHash: string; purpose: PasswordLinkPurpose; createdById: string; expiresAt: Date }): Promise<PasswordLink>;
+  findByTokenHash(tokenHash: string): Promise<PasswordLink | null>;
+  /** Marks it used. False when it was already used or revoked (a concurrent use lost the race). */
+  consume(id: string, at: Date): Promise<boolean>;
+  /** Every unused link of the person stops working (a newer link, a new password, a deactivated account). */
+  revokeForUser(userId: string, at: Date): Promise<void>;
+  /** Housekeeping: removes links that expired before `now`. Returns how many. */
+  deleteExpired(now: Date): Promise<number>;
 }
 
 export interface GoogleIdentity {

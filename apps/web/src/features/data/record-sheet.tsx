@@ -1,10 +1,12 @@
 import type { DataRecord, DataRow, DataTable } from "@bb/contracts";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { CaretRightIcon, PencilSimpleIcon, TrashIcon } from "@phosphor-icons/react";
+import type { Role } from "@bb/contracts";
+import { CaretRightIcon, LinkIcon, PencilSimpleIcon, SignOutIcon, TrashIcon } from "@phosphor-icons/react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { useAppContext } from "@/app/context";
+import { canManageAccount, EndSessionsDialog, type LinkTarget, PasswordLinkSheet } from "@/features/account";
 import { useReportImageFailures } from "@/shared/components/image-field";
 import { useSessionUser } from "@/features/auth";
 import { ResponsiveSheet } from "@/shared/components/responsive-sheet";
@@ -74,6 +76,28 @@ function RelatedLinks({ table, rowId, clubId, onNavigate }: { table: DataTable; 
   );
 }
 
+/** A member's sign-in, for those who manage it: a set-password link, and signing them out everywhere. */
+function SignInActions({ row, name }: { row: DataRow; name: string }) {
+  const dict = useDictionary().ui;
+  const viewer = useSessionUser();
+  const [linkFor, setLinkFor] = useState<LinkTarget | null>(null);
+  const [endFor, setEndFor] = useState<LinkTarget | null>(null);
+  const target = { id: row.id, roles: (row.values.roles as Role[] | null) ?? [], clubId: (row.values.clubId as string | null) ?? null };
+  if (!canManageAccount(viewer, target) || row.values.isActive === false) return null;
+  return (
+    <section className="mt-4 grid gap-2 sm:grid-cols-2">
+      <Button type="button" variant="outline" className="h-11" onClick={() => setLinkFor({ id: row.id, name })}>
+        <LinkIcon /> {dict.access.createLink}
+      </Button>
+      <Button type="button" variant="outline" className="h-11" onClick={() => setEndFor({ id: row.id, name })}>
+        <SignOutIcon /> {dict.access.endSessions}
+      </Button>
+      <PasswordLinkSheet target={linkFor} onClose={() => setLinkFor(null)} />
+      <EndSessionsDialog target={endFor} onClose={() => setEndFor(null)} />
+    </section>
+  );
+}
+
 /**
  * One row: its details, and editing in place. Opens from the list with the list's copy of the row (instant), then
  * revalidates it. `row = null` creates a new one.
@@ -84,12 +108,15 @@ export function RecordSheet({
   refs: listRefs,
   open,
   onOpenChange,
+  onCreated,
 }: {
   table: DataTable;
   row: DataRow | null;
   refs: Refs;
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  /** A row was created (the sheet then closes). */
+  onCreated?: (row: DataRow) => void;
 }) {
   const dict = useDictionary().ui;
   const say = useErrorMessage();
@@ -154,8 +181,10 @@ export function RecordSheet({
           return field ? label(field.label) : key;
         };
         reportImageFailures(failed, fieldLabel);
-      } else if (wasCreating) onOpenChange(false);
-      else setEditing(false);
+      } else if (wasCreating) {
+        onOpenChange(false);
+        onCreated?.(saved.row);
+      } else setEditing(false);
     },
   });
 
@@ -233,6 +262,7 @@ export function RecordSheet({
                 </div>
               ))}
             </dl>
+            {table.key === "users" && <SignInActions row={row} name={title} />}
             <RelatedLinks
               table={current}
               rowId={row.id}

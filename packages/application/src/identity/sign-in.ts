@@ -1,5 +1,5 @@
 import { type AuthProvider, BadRequest, BusinessRuleViolation, Forbidden, type User, Unauthenticated, type VerifiedIdentity } from "@bb/domain";
-import { type Clock, enforceRateLimit, type RateLimiter } from "@/shared";
+import { type AttemptBudget, type Clock, enforceRateLimit, limitedAttempt, type RateLimiter } from "@/shared";
 import { isEmail, normalizeEmail, normalizePhone } from "./phone";
 import type {
   ChallengeKind,
@@ -19,6 +19,19 @@ const CODE_TTL_MS = 10 * 60_000;
 const SEND_LIMIT = { windowSeconds: 15 * MINUTE, max: 5 } as const;
 /** Verifying: at most 10 attempts per address per 15 minutes, so a 4- or 6-digit code can't be brute-forced. */
 const VERIFY_LIMIT = { windowSeconds: 15 * MINUTE, max: 10 } as const;
+/**
+ * Passwords (AEFA's numbers), each per 15 minutes: 10 failures per account, 5 per account from one address, 30 from
+ * one address across accounts. Whichever runs out first blocks until its window ends.
+ */
+const passwordBudgets = (account: string, ip: string | null): AttemptBudget[] => [
+  { key: `sign-in:password:${account}`, windowSeconds: 15 * MINUTE, max: 10 },
+  ...(ip
+    ? [
+        { key: `sign-in:password:${account}:${ip}`, windowSeconds: 15 * MINUTE, max: 5 },
+        { key: `sign-in:ip:${ip}`, windowSeconds: 15 * MINUTE, max: 30 },
+      ]
+    : []),
+];
 export const SESSION_TTL_MS = 30 * 24 * 60 * 60_000;
 
 export type StartSignInInput =
@@ -116,27 +129,31 @@ export interface IssuedSession {
   readonly expiresAt: Date;
 }
 
+/** A new session for the person: the token goes back once, only its hash is stored. */
+export async function openSession(
+  deps: { readonly sessions: SessionRepository; readonly secrets: Secrets; readonly clock: Clock },
+  userId: string,
+  userAgent: string | null,
+): Promise<{ token: string; expiresAt: Date }> {
+  const token = deps.secrets.token();
+  const expiresAt = new Date(deps.clock.now().getTime() + SESSION_TTL_MS);
+  await deps.sessions.create({ userId, tokenHash: deps.secrets.hash(token), expiresAt, userAgent: userAgent?.slice(0, 200) ?? null });
+  return { token, expiresAt };
+}
+
 /** Verifies the credential, finds or creates the account, and opens a session. */
 export class CompleteSignIn {
   constructor(private readonly deps: CompleteDeps) {}
 
-  async execute(input: CompleteSignInInput, context: { userAgent: string | null }): Promise<IssuedSession> {
+  async execute(input: CompleteSignInInput, context: { userAgent: string | null; ip?: string | null }): Promise<IssuedSession> {
     ensureEnabled(this.deps.enabledProviders, input.provider);
-    const identity = await this.verify(input);
+    const identity = await this.verify(input, context.ip ?? null);
     const user = await this.findOrCreate(identity);
     if (!user.isActive) throw new Forbidden("This account is deactivated.", "account_deactivated");
-    const token = this.deps.secrets.token();
-    const expiresAt = new Date(this.deps.clock.now().getTime() + SESSION_TTL_MS);
-    await this.deps.sessions.create({
-      userId: user.id,
-      tokenHash: this.deps.secrets.hash(token),
-      expiresAt,
-      userAgent: context.userAgent?.slice(0, 200) ?? null,
-    });
-    return { user, token, expiresAt };
+    return { user, ...(await openSession(this.deps, user.id, context.userAgent)) };
   }
 
-  private async verify(input: CompleteSignInInput): Promise<VerifiedIdentity> {
+  private async verify(input: CompleteSignInInput, ip: string | null): Promise<VerifiedIdentity> {
     switch (input.provider) {
       case "google": {
         if (!this.deps.google.configured) throw new BadRequest("Google sign-in is not available.", "provider_unavailable");
@@ -163,7 +180,7 @@ export class CompleteSignIn {
         return { provider: "phone", providerId: challenge.target, phone: challenge.target };
       }
       case "password":
-        return this.verifyPassword(input.identifier, input.password);
+        return this.verifyPassword(input.identifier, input.password, ip);
     }
   }
 
@@ -171,11 +188,8 @@ export class CompleteSignIn {
    * Every attempt is counted before it is checked (atomic, so parallel guessing can't slip past the limit); a correct
    * one is given back, so only failures use up the budget.
    */
-  private async limited<T>(key: string, attempt: () => Promise<T>): Promise<T> {
-    await enforceRateLimit(this.deps.limiter, key, VERIFY_LIMIT.windowSeconds, VERIFY_LIMIT.max);
-    const result = await attempt();
-    await this.deps.limiter.refund(key, VERIFY_LIMIT.windowSeconds).catch(() => undefined);
-    return result;
+  private limited<T>(key: string, attempt: () => Promise<T>): Promise<T> {
+    return limitedAttempt(this.deps.limiter, [{ key, ...VERIFY_LIMIT }], attempt);
   }
 
   /** One-time secrets: unknown, expired and used all answer the same, so nothing is revealed. */
@@ -195,12 +209,12 @@ export class CompleteSignIn {
     return challenge;
   }
 
-  private async verifyPassword(identifier: string, password: string): Promise<VerifiedIdentity> {
+  private async verifyPassword(identifier: string, password: string, ip: string | null): Promise<VerifiedIdentity> {
     const raw = identifier.trim();
     const email = raw.includes("@") ? normalizeEmail(raw) : "";
     const phone = email ? "" : normalizePhone(raw);
     if (!email && !phone) throw new BadRequest("Enter your email or phone number.", "contact_required");
-    return this.limited(`sign-in:password:${email || phone}`, async (): Promise<VerifiedIdentity> => {
+    return limitedAttempt(this.deps.limiter, passwordBudgets(email || phone, ip), async (): Promise<VerifiedIdentity> => {
       const user = email ? await this.deps.users.findByEmail(email) : await this.deps.users.findByPhone(phone);
       const invalid = new Unauthenticated("Wrong email/phone or password.", "invalid_credentials");
       if (!user?.passwordHash || !password) throw invalid;

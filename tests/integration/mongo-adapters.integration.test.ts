@@ -6,6 +6,7 @@ import {
   PrismaChallengeRepository,
   PrismaClubRepository,
   PrismaGameRepository,
+  PrismaPasswordLinkRepository,
   PrismaPlayerDirectory,
   PrismaProfileRepository,
   PrismaSessionRepository,
@@ -247,5 +248,50 @@ describe("image slots and the orphan ledger", () => {
     expect(await orphans.oldest(10)).toEqual(["images/x/1.webp", "images/x/2.webp"]);
     await orphans.remove("images/x/1.webp");
     expect(await orphans.oldest(10)).toEqual(["images/x/2.webp"]);
+  });
+});
+
+describe("set-password links and sessions", () => {
+  it("a link is used once, even by two requests at the same instant; a new one revokes the old", async () => {
+    const users = new PrismaUserRepository(db);
+    const links = new PrismaPasswordLinkRepository(db);
+    const user = await users.create({ name: "L", provider: "password", providerId: "links-user" });
+    const expiresAt = new Date(Date.now() + 3600_000);
+    const link = await links.create({ userId: user.id, tokenHash: "h1", purpose: "setup", createdById: user.id, expiresAt });
+    expect((await links.findByTokenHash("h1"))?.usedAt).toBeNull();
+    const results = await Promise.all([links.consume(link.id, new Date()), links.consume(link.id, new Date())]);
+    expect(results.filter(Boolean)).toHaveLength(1);
+
+    const second = await links.create({ userId: user.id, tokenHash: "h2", purpose: "reset", createdById: user.id, expiresAt });
+    await links.revokeForUser(user.id, new Date());
+    expect((await links.findByTokenHash("h2"))?.usedAt).not.toBeNull();
+    expect(await links.consume(second.id, new Date())).toBe(false);
+    await links.create({ userId: user.id, tokenHash: "old", purpose: "reset", createdById: user.id, expiresAt: new Date(Date.now() - 1000) });
+    expect(await links.deleteExpired(new Date())).toBe(1);
+  });
+
+  it("a password is stored with when it was set", async () => {
+    const users = new PrismaUserRepository(db);
+    const user = await users.create({ name: "P", provider: "password", providerId: "password-user" });
+    expect(user.passwordSetAt).toBeNull();
+    const at = new Date("2026-12-01T10:00:00Z");
+    await users.setPassword(user.id, "bcrypt-hash", at);
+    expect(await users.findById(user.id)).toMatchObject({ passwordHash: "bcrypt-hash", passwordSetAt: at });
+  });
+
+  it("lists a person's sessions, records their use, and ends all but one", async () => {
+    const users = new PrismaUserRepository(db);
+    const sessions = new PrismaSessionRepository(db);
+    const user = await users.create({ name: "S", provider: "password", providerId: "sessions-user" });
+    const expiresAt = new Date(Date.now() + 86_400_000);
+    const keep = await sessions.create({ userId: user.id, tokenHash: "t1", expiresAt, userAgent: "iPhone" });
+    await sessions.create({ userId: user.id, tokenHash: "t2", expiresAt, userAgent: "Android" });
+    await sessions.create({ userId: user.id, tokenHash: "t3", expiresAt, userAgent: null });
+    const at = new Date();
+    await sessions.touch(keep.id, at);
+    expect((await sessions.findByTokenHash("t1"))?.lastUsedAt?.getTime()).toBe(at.getTime());
+    expect(await sessions.listForUser(user.id)).toHaveLength(3);
+    expect(await sessions.deleteForUser(user.id, keep.id)).toBe(2);
+    expect((await sessions.listForUser(user.id)).map((s) => s.id)).toEqual([keep.id]);
   });
 });

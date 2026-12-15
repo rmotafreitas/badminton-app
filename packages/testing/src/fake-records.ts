@@ -34,6 +34,7 @@ function rowsOf(store: FakeStore, table: TableKey): RecordRow[] {
             eloDoubles: u.eloDoubles,
             isActive: u.isActive,
             lastAccess: u.lastAccess,
+            passwordSetAt: u.passwordSetAt,
             createdAt: u.createdAt,
           },
         };

@@ -5,6 +5,7 @@ export * from "./games/policies";
 export * from "./games/rating";
 export * from "./games/badges";
 export * from "./games/recap";
+export * from "./identity/password";
 export * from "./identity/user";
 export * from "./profiles/profile";
 export * from "./registrations/registration";

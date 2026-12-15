@@ -16,7 +16,7 @@ import {
   rolesAfterLeavingClub,
   type User,
 } from "@bb/domain";
-import { cleanPersonName, contactFor, normalizeEmail, normalizePhone, type UserRepository } from "@/identity";
+import { cleanPersonName, contactFor, normalizeEmail, normalizePhone, type SignInRevoker, type UserRepository } from "@/identity";
 import type { ProfileRepository } from "@/profiles";
 import type { ClubRepository } from "./ports";
 
@@ -157,7 +157,9 @@ export interface MemberChanges {
  * them to sign in with. Nobody deactivates themselves, and the club keeps at least one active club admin.
  */
 export class UpdateClubMember {
-  constructor(private readonly deps: Deps & { readonly profiles: Pick<ProfileRepository, "update"> }) {}
+  constructor(
+    private readonly deps: Deps & { readonly profiles: Pick<ProfileRepository, "update">; readonly revoker: Pick<SignInRevoker, "revoke"> },
+  ) {}
   async execute({ actor, clubId, userId, changes }: { actor: Actor; clubId: string; userId: string; changes: MemberChanges }): Promise<User> {
     const club = await managedClub(this.deps, actor, clubId);
     const member = memberOf(club.members, userId);
@@ -188,6 +190,8 @@ export class UpdateClubMember {
     if (contact.email !== undefined || contact.phone !== undefined || changes.isActive !== undefined) {
       await users.updateAccount(userId, { ...contact, ...(changes.isActive !== undefined && { isActive: changes.isActive }) });
     }
+    // Deactivated: signed out everywhere and links cancelled, so turning the account back on doesn't revive them.
+    if (changes.isActive === false && user.isActive) await this.deps.revoker.revoke(userId);
     if (nextRoles) await users.setRoles(userId, nextRoles);
     if (name !== undefined) await this.deps.profiles.update(userId, { name });
     const updated = await users.findById(userId);

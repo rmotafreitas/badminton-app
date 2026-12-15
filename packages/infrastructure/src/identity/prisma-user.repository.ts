@@ -73,6 +73,10 @@ export class PrismaUserRepository implements UserRepository {
     await this.db.user.update({ where: { id: userId }, data: { ...changes } });
   }
 
+  async setPassword(userId: string, passwordHash: string, at: Date): Promise<void> {
+    await this.db.user.update({ where: { id: userId }, data: { passwordHash, passwordSetAt: at } });
+  }
+
   /** Prisma emulates the schema's `onDelete: Cascade` on MongoDB: profile, sign-in methods, sessions, reviews go too. */
   async delete(userId: string): Promise<void> {
     if (!isObjectId(userId)) return;

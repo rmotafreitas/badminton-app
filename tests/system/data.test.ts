@@ -118,7 +118,7 @@ describe("data: listing", () => {
     const names = async (query: string) =>
       (await json(await get(w.api, w.cookie(w.clubAdmin), `/api/data/users?sort=name&dir=asc&${query}`))).rows.map((r: any) => r.values.name);
     const table = (await json(await get(w.api, w.cookie(w.clubAdmin), "/api/data/users"))).table;
-    expect(table.views.map((v: any) => v.key)).toEqual(["active", "inactive", "coaches", "clubAdmins", "neverSignedIn"]);
+    expect(table.views.map((v: any) => v.key)).toEqual(["active", "inactive", "coaches", "clubAdmins", "neverSignedIn", "noPassword"]);
     expect(await names("view=inactive")).toEqual(["Bea"]);
     expect(await names("view=coaches")).toEqual(["Rui"]);
     // Ana is the one asking, so she has just been seen.

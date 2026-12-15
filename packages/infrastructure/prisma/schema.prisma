@@ -16,6 +16,8 @@ model User {
     email        String?
     phone        String?
     passwordHash String?
+    /// When `passwordHash` was last set. Null = no password yet (an invite waiting for its set-password link).
+    passwordSetAt DateTime?
     roles        Role[]    @default([PLAYER])
     eloSingles   Float     @default(1000)
     eloDoubles   Float     @default(1000)
@@ -27,6 +29,7 @@ model User {
 
     authMethods     AuthMethod[]
     sessions        AuthSession[]
+    passwordLinks   PasswordLink[]
     profile         Profile?
     club            Club?        @relation(fields: [clubId], references: [id])
     registeredGames Game[]       @relation("GameRegistrar")
@@ -140,7 +143,27 @@ model AuthSession {
     tokenHash String   @unique
     expiresAt DateTime
     userAgent String?
+    /// Last request made with it, written at most hourly.
+    lastUsedAt DateTime?
     createdAt DateTime @default(now())
+
+    user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+    @@index([userId])
+    @@index([expiresAt])
+}
+
+/// One-time link to choose a password (an admin passes it on). `tokenHash` is the SHA-256 of the secret, never the
+/// secret. `purpose`: "setup" (no password yet) | "reset". Revoked links get `usedAt` too.
+model PasswordLink {
+    id          String    @id @default(auto()) @map("_id") @db.ObjectId
+    userId      String    @db.ObjectId
+    tokenHash   String    @unique
+    purpose     String
+    createdById String    @db.ObjectId
+    expiresAt   DateTime
+    usedAt      DateTime?
+    createdAt   DateTime  @default(now())
 
     user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 

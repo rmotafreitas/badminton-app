@@ -10,6 +10,7 @@ import type {
   NewRallySession,
   ObjectStorage,
   OrphanedObjectRepository,
+  PasswordLinkRepository,
   PlayerDirectory,
   ProfileChanges,
   ProfileRepository,
@@ -35,6 +36,7 @@ import {
   type Club,
   DEFAULT_RATING,
   type Game,
+  type PasswordLink,
   type PlayerProfile,
   type RallySession,
   type Role,
@@ -71,7 +73,8 @@ export class FakeStore {
   users = new Map<string, Omit<User, "name" | "photoVersion">>();
   profiles = new Map<string, ProfileRow>();
   authMethods = new Map<string, string>();
-  sessions = new Map<string, StoredSession & { tokenHash: string }>();
+  sessions = new Map<string, StoredSession & { tokenHash: string; userAgent?: string | null; createdAt?: Date }>();
+  passwordLinks = new Map<string, PasswordLink & { tokenHash: string }>();
   challenges = new Map<string, SignInChallenge & { secretHash: string }>();
   clubs = new Map<string, Club & { picture: string | null; banner: string | null }>();
   games = new Map<string, Game>();
@@ -116,6 +119,7 @@ export class FakeStore {
       clubId: input.clubId ?? null,
       createdAt: now,
       lastAccess: null,
+      passwordSetAt: input.passwordHash ? now : null,
     });
     this.profiles.set(id, {
       name: input.name ?? "",
@@ -163,11 +167,16 @@ export function fakeUsers(store: FakeStore): UserRepository {
       const row = store.users.get(userId);
       if (row) store.users.set(userId, { ...row, ...changes });
     },
+    setPassword: async (userId, passwordHash, at) => {
+      const row = store.users.get(userId);
+      if (row) store.users.set(userId, { ...row, passwordHash, passwordSetAt: at });
+    },
     delete: async (userId) => {
       store.users.delete(userId);
       store.profiles.delete(userId);
       for (const [key, id] of store.authMethods) if (id === userId) store.authMethods.delete(key);
       for (const s of [...store.sessions.values()]) if (s.userId === userId) store.sessions.delete(s.id);
+      for (const l of [...store.passwordLinks.values()]) if (l.userId === userId) store.passwordLinks.delete(l.id);
       for (const r of [...store.reviews.values()]) if (r.userId === userId) store.reviews.delete(r.id);
       store.registration.details.delete(userId);
       for (const r of [...store.registration.registrations.values()]) if (r.userId === userId) store.registration.registrations.delete(r.id);
@@ -203,9 +212,31 @@ export function fakeUsers(store: FakeStore): UserRepository {
 export function fakeSessions(store: FakeStore): SessionRepository {
   return {
     async create(input) {
-      const session = { id: nextId(), userId: input.userId, expiresAt: input.expiresAt, tokenHash: input.tokenHash };
+      const session = {
+        id: nextId(),
+        userId: input.userId,
+        expiresAt: input.expiresAt,
+        tokenHash: input.tokenHash,
+        userAgent: input.userAgent,
+        createdAt: store.clock.now(),
+        lastUsedAt: null,
+      };
       store.sessions.set(session.id, session);
       return session;
+    },
+    touch: async (id, at) => {
+      const s = store.sessions.get(id);
+      if (s) store.sessions.set(id, { ...s, lastUsedAt: at });
+    },
+    listForUser: async (userId) =>
+      [...store.sessions.values()]
+        .filter((s) => s.userId === userId)
+        .map((s) => ({ id: s.id, userId: s.userId, expiresAt: s.expiresAt, lastUsedAt: s.lastUsedAt ?? null, userAgent: s.userAgent ?? null, createdAt: s.createdAt ?? store.clock.now() }))
+        .reverse(),
+    deleteForUser: async (userId, exceptId) => {
+      let n = 0;
+      for (const s of [...store.sessions.values()]) if (s.userId === userId && s.id !== exceptId && store.sessions.delete(s.id)) n++;
+      return n;
     },
     findByTokenHash: async (hash) => [...store.sessions.values()].find((s) => s.tokenHash === hash) ?? null,
     extend: async (id, expiresAt) => {
@@ -218,6 +249,35 @@ export function fakeSessions(store: FakeStore): SessionRepository {
     deleteExpired: async (now) => {
       let n = 0;
       for (const s of [...store.sessions.values()]) if (s.expiresAt < now && store.sessions.delete(s.id)) n++;
+      return n;
+    },
+  };
+}
+
+export function fakePasswordLinks(store: FakeStore): PasswordLinkRepository {
+  const strip = ({ tokenHash: _, ...link }: PasswordLink & { tokenHash: string }): PasswordLink => link;
+  return {
+    create: async (input) => {
+      const link = { id: nextId(), userId: input.userId, purpose: input.purpose, createdById: input.createdById, expiresAt: input.expiresAt, usedAt: null, tokenHash: input.tokenHash };
+      store.passwordLinks.set(link.id, link);
+      return strip(link);
+    },
+    findByTokenHash: async (hash) => {
+      const link = [...store.passwordLinks.values()].find((l) => l.tokenHash === hash);
+      return link ? strip(link) : null;
+    },
+    consume: async (id, at) => {
+      const link = store.passwordLinks.get(id);
+      if (!link || link.usedAt) return false;
+      store.passwordLinks.set(id, { ...link, usedAt: at });
+      return true;
+    },
+    revokeForUser: async (userId, at) => {
+      for (const l of store.passwordLinks.values()) if (l.userId === userId && !l.usedAt) store.passwordLinks.set(l.id, { ...l, usedAt: at });
+    },
+    deleteExpired: async (now) => {
+      let n = 0;
+      for (const l of [...store.passwordLinks.values()]) if (l.expiresAt < now && store.passwordLinks.delete(l.id)) n++;
       return n;
     },
   };
@@ -589,7 +649,7 @@ export function fakeInfrastructure(options: { storageConfigured?: boolean } = {}
     health: { database: async () => store.healthy },
     limiter,
     secrets: fakeSecrets(),
-    passwords: { verify: async (password, hash) => hash === `pw:${password}` },
+    passwords: { verify: async (password, hash) => hash === `pw:${password}`, hash: async (password) => `pw:${password}` },
     google: {
       configured: true,
       verifyIdToken: async (credential) => ({ sub: `google-${credential}`, email: `${credential}@gmail.test`, name: "Google User" }),
@@ -603,6 +663,7 @@ export function fakeInfrastructure(options: { storageConfigured?: boolean } = {}
     users: fakeUsers(store),
     sessions: fakeSessions(store),
     challenges: fakeChallenges(store),
+    passwordLinks: fakePasswordLinks(store),
     clubs: fakeClubs(store),
     games: fakeGames(store),
     players,

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import { decodeStoredImage, normalizePhone } from "@bb/application";
-import { DEFAULT_RATING, gameOutcome, gameRatings, isCalendarDay, lineupProblem, MIN_RATING, NEW_PLAYER_GAMES, performance, rateGame, ratingTimeline, replayRatings, sameResult, scoreProblem, setScoreProblem } from "@bb/domain";
+import { canManageAccount, DEFAULT_RATING, passwordProblem, gameOutcome, gameRatings, isCalendarDay, lineupProblem, MIN_RATING, NEW_PLAYER_GAMES, performance, rateGame, ratingTimeline, replayRatings, sameResult, scoreProblem, setScoreProblem } from "@bb/domain";
 
 describe("ratings", () => {
   const set = (team1Score: number, team2Score: number) => ({ team1Score, team2Score });
@@ -281,5 +281,34 @@ describe("calendar days", () => {
     expect(isCalendarDay("2026-02-31")).toBe(false);
     expect(isCalendarDay("2026-13-01")).toBe(false);
     expect(isCalendarDay("2026-1-01")).toBe(false);
+  });
+});
+
+describe("passwords", () => {
+  const owner = { name: "Rita Sousa", email: "rita.s@mail.pt", phone: "+351912345678" };
+  it("accepts a long-enough, personal-enough password", () => {
+    expect(passwordProblem("shuttle-court-7", owner)).toBeNull();
+    expect(passwordProblem("correct horse battery", owner)).toBeNull();
+  });
+  it("refuses short, long, untypeable, common and account-like ones", () => {
+    expect(passwordProblem("abc1234", owner)).toBe("password_too_short");
+    expect(passwordProblem("a".repeat(65), owner)).toBe("password_too_long");
+    expect(passwordProblem("ééééééééééééééééééééééééééééééééééééé", owner)).toBe("password_too_long");
+    expect(passwordProblem("good\u0000password", owner)).toBe("password_invalid_characters");
+    expect(passwordProblem("Benfica2024!", owner)).toBe("password_too_common");
+    expect(passwordProblem("12345678", { ...owner, phone: null })).toBe("password_too_common");
+    expect(passwordProblem("zzzzzzzz", owner)).toBe("password_too_common");
+    expect(passwordProblem("sousa123", owner)).toBe("password_like_account");
+    expect(passwordProblem("RitaSousa", owner)).toBe("password_like_account");
+    expect(passwordProblem("912345678", owner)).toBe("password_like_account");
+    expect(passwordProblem("rita.s", { ...owner, email: "rita.s@mail.pt" })).toBe("password_too_short");
+  });
+  it("who manages whose sign-in", () => {
+    const admin = { userId: "a", sessionId: "s", roles: ["PLAYER", "CLUB_ADMIN"] as const, clubId: "c1" };
+    expect(canManageAccount(admin, { id: "b", clubId: "c1", roles: ["PLAYER"] })).toBe(true);
+    expect(canManageAccount(admin, { id: "b", clubId: "c2", roles: ["PLAYER"] })).toBe(false);
+    expect(canManageAccount(admin, { id: "a", clubId: "c1", roles: ["PLAYER"] })).toBe(false);
+    expect(canManageAccount({ ...admin, roles: ["PLAYER", "COACH"] }, { id: "b", clubId: "c1", roles: ["PLAYER"] })).toBe(false);
+    expect(canManageAccount({ ...admin, roles: ["SYSTEM_ADMIN"], clubId: null }, { id: "b", clubId: null, roles: ["SYSTEM_ADMIN"] })).toBe(true);
   });
 });

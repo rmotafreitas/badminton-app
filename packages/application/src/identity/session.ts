@@ -35,6 +35,9 @@ export class ResolveSession {
     if (!user.lastAccess || now - user.lastAccess.getTime() > LAST_ACCESS_EVERY_MS) {
       await this.deps.users.touch(user.id, new Date(now));
     }
+    if (!session.lastUsedAt || now - session.lastUsedAt.getTime() > LAST_ACCESS_EVERY_MS) {
+      await this.deps.sessions.touch(session.id, new Date(now));
+    }
     let renewedUntil: Date | null = null;
     if (session.expiresAt.getTime() - now < RENEW_BELOW_MS) {
       renewedUntil = new Date(now + SESSION_TTL_MS);

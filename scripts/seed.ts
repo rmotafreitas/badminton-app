@@ -123,6 +123,7 @@ async function main() {
     data: {
       email: "admin@email.local",
       passwordHash,
+      passwordSetAt: new Date(),
       roles: ["SYSTEM_ADMIN"],
       authMethods: {
         create: {
@@ -148,6 +149,7 @@ async function main() {
 
     const data: Record<string, unknown> = {
       passwordHash,
+      passwordSetAt: new Date(),
       roles: m.roles,
       clubId: club.id,
       authMethods: {

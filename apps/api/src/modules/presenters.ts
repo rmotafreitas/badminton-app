@@ -36,6 +36,7 @@ export const presentUserSummary = (u: User): UserSummary => ({
   roles: [...u.roles],
   clubId: u.clubId,
   photoUrl: profileImageUrl(u.id, "photo", u.photoVersion),
+  hasPassword: u.passwordSetAt !== null,
 });
 
 export const presentClub = (c: ClubEntity): Club => ({

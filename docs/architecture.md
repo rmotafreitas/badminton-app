@@ -41,6 +41,30 @@ reaches another feature only through its `index.ts`, and `shared/` imports no fe
   revocable, and a server-side session already is (sign-out, deactivation and expiry act on the next request). The
   cookie is `HttpOnly; Secure; SameSite=Lax` and `__Host-` scoped, so script can't read it and no subdomain can set it.
   The home-screen app signs in with codes (an emailed link would open the browser, which on iOS has other cookies).
+- **Passwords** (`identity/passwords.ts`, rules in `domain/identity/password.ts`). Production signs in with phone +
+  password only, and nobody types someone else's password: an admin creates a **set-password link** and passes it on
+  (Copy, or the phone's share sheet: WhatsApp, SMS). Nothing is emailed or texted by the app.
+  - Who: system admins for anyone, club admins for members of their own club (other club admins too), never oneself
+    (`canManageAccount`). Coaches can't. The account needs a phone number (it's what they sign in with) and must be
+    active.
+  - The link is `APP_URL/set-password#token=…`: 256 random bits after `#`, so the token never reaches a server log or a
+    `Referer`; the page reads it once and wipes it from the address bar. Only its SHA-256 is stored (`PasswordLink`). It
+    works once (compare-and-set on `usedAt`), for 24 hours, and a new link cancels the older ones. `setup` (no password
+    yet: an invite) or `reset` only changes the wording.
+  - Adding someone new (members page, or Data) opens their link at once: a new account can't sign in without it. The
+    Data view "No password" lists who still needs one.
+  - Using it checks the password policy first (a refused password doesn't use the link up), sets the password, ends
+    every other session, cancels other links and signs the person in.
+  - **Policy** (only when a password is set; existing ones keep working): 8–64 characters, at most 72 bytes (bcrypt
+    reads no further), no control characters, not the person's name, email or phone, not a common password.
+  - **Throttle** (`limitedAttempt`, AEFA's numbers, each per 15 minutes): 10 failed sign-ins per account, 5 per account
+    from one address, 30 from one address across accounts; bad or guessed links 30 per address. Successes are refunded.
+    The address is `x-real-ip` / `x-forwarded-for` as Vercel or nginx set them (`http/client-ip.ts`).
+  - **The account page** (`/account`, "Password and devices"): change the password (the current one first; the other
+    devices sign out), see every signed-in device (from its user agent; "last used" is written at most hourly), and sign
+    one or all others out. Admins can sign a member out everywhere (same rule as links).
+  - **Deactivating** an account ends its sessions and cancels its links (`SignInRevoker`), so turning it back on revives
+    nothing. The daily cron deletes expired links.
 - **Authorization** lives in use cases and domain policies (`canViewClub`, `canManageClub`, `canViewGame`,
   `registerGameProblem`, `rallyAccess`, `canSeeContactDetails`). Not in routes: a route guard is not a data boundary.
   Things a caller may not know exist answer **404**, not 403.
@@ -89,8 +113,8 @@ reaches another feature only through its `index.ts`, and `shared/` imports no fe
 - **Operations:** `GET /api/health` (liveness) and `/api/health/ready` (MongoDB ping, 503 when down). A daily Vercel
   Cron calls `/api/maintenance/daily` with `CRON_SECRET`: expired review videos, sessions, sign-in codes and rate-limit
   windows are deleted. Every response carries `nosniff`, `X-Frame-Options: DENY` and a strict referrer policy.
-- **Rate limits:** sign-in sends (5 / 15 min per address) and attempts (10 / 15 min per address) through the
-  `RateLimiter` port (MongoDB fixed windows; a Redis adapter would drop in).
+- **Rate limits:** sign-in sends (5 / 15 min per address), code attempts (10 / 15 min per address) and passwords and
+  set-password links (above) through the `RateLimiter` port (MongoDB fixed windows; a Redis adapter would drop in).
 
 ### Caching (server)
 
@@ -200,6 +224,9 @@ Members print their club's season registration form pre-filled, sign it and hand
   Deleting an account deletes its scans.
 
 After deploying: `bun run db:push` (new collections and the unique `userId+clubId+season` index).
+
+**Deploying set-password links:** `bun run db:push` (the `PasswordLink` collection), then `bun run db:backfill-passwords`
+(`--dry-run` first) so accounts that already had a password get `passwordSetAt` and leave the "No password" view.
 
 ## Web
 

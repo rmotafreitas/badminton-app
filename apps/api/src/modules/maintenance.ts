@@ -6,7 +6,8 @@ import type { ApiDeps } from "@/modules/deps";
 
 /**
  * Vercel Cron only (`Authorization: Bearer $CRON_SECRET`). Without a configured secret it always answers 401.
- * Daily: expired review videos, sessions, sign-in codes and rate-limit windows, and bucket objects that failed to delete.
+ * Daily: expired review videos, sessions, sign-in codes, set-password links and rate-limit windows, and bucket objects
+ * that failed to delete.
  */
 export function maintenanceRoutes(deps: ApiDeps) {
   return new Elysia({ name: "module.maintenance", prefix: "/maintenance" }).get(
@@ -27,6 +28,7 @@ export function maintenanceRoutes(deps: ApiDeps) {
           videos: z.number(),
           sessions: z.number(),
           challenges: z.number(),
+          passwordLinks: z.number(),
           rateLimits: z.number(),
           orphans: z.object({ deleted: z.number(), failed: z.number() }),
         }),
